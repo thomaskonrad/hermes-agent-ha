@@ -28,8 +28,12 @@ def _make_repo(tmp_path, monkeypatch, app_version="0.1.0", pin=PIN_HERMES_0_23_4
     app.mkdir()
     (app / "Dockerfile").write_text(pin, encoding="utf-8")
     (app / "config.yaml").write_text(f'name: x\nversion: "{app_version}"\n', encoding="utf-8")
+    (app / "CHANGELOG.md").write_text(
+        "<!-- comment -->\n## " + app_version + "\n\n- Old entry.\n", encoding="utf-8"
+    )
     monkeypatch.setattr(ub, "DOCKERFILE", app / "Dockerfile")
     monkeypatch.setattr(ub, "CONFIG", app / "config.yaml")
+    monkeypatch.setattr(ub, "CHANGELOG", app / "CHANGELOG.md")
     return app
 
 
@@ -147,12 +151,32 @@ def test_bump_rewrites_pin_and_app_patch(repo, monkeypatch):
     assert 'version: "0.1.1"' in (repo / "config.yaml").read_text(encoding="utf-8")
 
 
+def test_bump_writes_the_changelog_entry_the_app_version_needs(repo, monkeypatch):
+    # Regression: the sync bumped config.yaml to 0.1.3 without a CHANGELOG entry,
+    # so tests/test_metadata.py failed and the daily sync failed.
+    _fake_feeds(monkeypatch, tag="v0.23.5")
+    assert ub.bump() == 0
+    changelog = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "## 0.1.1\n" in changelog
+    assert "Runs Hermes Agent 0.23.5 (was 0.23.4)" in changelog
+    # The new entry sits above the old one.
+    assert changelog.index("## 0.1.1") < changelog.index("## 0.1.0")
+
+
+def test_changelog_entry_is_added_only_once(repo, monkeypatch):
+    _fake_feeds(monkeypatch, tag="v0.23.5")
+    assert ub.bump() == 0
+    once = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert ub.changelog_with_entry(once, "0.1.1", "0.23.4", "0.23.5") == once
+
+
 def test_bump_to_hermes_minor_bumps_app_minor(tmp_path, monkeypatch):
     repo = _make_repo(tmp_path, monkeypatch, app_version="0.1.3")
     _fake_feeds(monkeypatch, tag="v0.24.0")
     assert ub.bump() == 0
     assert 'version: "0.2.0"' in (repo / "config.yaml").read_text(encoding="utf-8")
     assert "v0.24.0-desktop" in (repo / "Dockerfile").read_text(encoding="utf-8")
+    assert "## 0.2.0" in (repo / "CHANGELOG.md").read_text(encoding="utf-8")
 
 
 def test_bump_refuses_major_and_changes_nothing(repo, monkeypatch):

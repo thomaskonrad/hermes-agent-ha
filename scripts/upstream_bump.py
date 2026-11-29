@@ -35,6 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE = ROOT / "hermes_agent" / "Dockerfile"
 CONFIG = ROOT / "hermes_agent" / "config.yaml"
+CHANGELOG = ROOT / "hermes_agent" / "CHANGELOG.md"
 UPSTREAM_REPO = "NousResearch/hermes-agent"
 IMAGE = "nousresearch/hermes-agent"
 STABLE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
@@ -130,6 +131,25 @@ def next_app_version(app: str, hermes_old: str, hermes_new: str) -> str:
     return f"{ax}.{ay}.{az + 1}"
 
 
+def changelog_with_entry(text: str, app_new: str, hermes_old: str, hermes_new: str) -> str:
+    """Return the changelog with a `## <app_new>` entry above the newest one.
+
+    The test_metadata check requires an entry for every app version, so the bump
+    must write one. The text is generic; a maintainer may edit it before merging.
+    Already present: returned unchanged.
+    """
+    heading = f"## {app_new}"
+    if re.search(rf"^{re.escape(heading)}$", text, re.MULTILINE):
+        return text
+    entry = (
+        f"{heading}\n\n"
+        f"- Runs Hermes Agent {hermes_new} (was {hermes_old}). No other app changes.\n\n"
+    )
+    match = re.search(r"^## ", text, re.MULTILINE)
+    idx = match.start() if match else len(text)
+    return text[:idx] + entry + text[idx:]
+
+
 def check() -> int:
     tag = latest_stable_upstream()
     version = tag.removeprefix("v")
@@ -164,9 +184,13 @@ def bump() -> int:
 
     config = CONFIG.read_text(encoding="utf-8")
     config = APP_VERSION.sub(f'version: "{app_new}"', config)
+    changelog = changelog_with_entry(
+        CHANGELOG.read_text(encoding="utf-8"), app_new, pinned_version, version
+    )
 
     DOCKERFILE.write_text(dockerfile, encoding="utf-8")
     CONFIG.write_text(config, encoding="utf-8")
+    CHANGELOG.write_text(changelog, encoding="utf-8")
     print(
         f"bumped: Hermes {pinned_version} -> {version}, "
         f"app {app_old} -> {app_new} (index sha256:{digest[:12]}...)"
