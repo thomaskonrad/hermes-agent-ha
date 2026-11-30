@@ -128,7 +128,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
-          git add hermes_agent/Dockerfile hermes_agent/config.yaml
+          git add hermes_agent/Dockerfile hermes_agent/config.yaml hermes_agent/CHANGELOG.md
           git diff --cached --quiet && { echo "no change"; exit 0; }
           app_version=$(sed -n 's/^version: "\(.*\)"$/\1/p' hermes_agent/config.yaml)
           git commit -m "Hermes Agent ${NEW_VERSION} (upstream sync, app ${app_version})"
@@ -139,10 +139,14 @@ jobs:
           pr_url=$(gh pr create --repo "$GITHUB_REPOSITORY" --head "$branch" --base main \
             --title "Hermes Agent ${NEW_VERSION} (app ${app_version})" \
             --body "Automated: upstream stable release Hermes Agent ${NEW_VERSION}. The new app version is ${app_version} (see the versioning rules in AGENTS.md). The candidate was tested in this run. Merging it publishes the new app image automatically once the required checks pass on the merge commit.")
-          # Merge it automatically once the required checks pass. GitHub waits for
-          # them, so a failing check blocks the merge. Merging the version bump on
-          # main is what triggers the Builder to publish.
-          gh pr merge "$pr_url" --auto --squash
+          # Merge it once the required checks pass. Merging the version bump on
+          # main is what triggers the Builder to publish. GitHub refuses auto-merge
+          # ("clean status") when nothing is pending, so then wait for every check
+          # to finish and merge only if all of them pass.
+          if ! gh pr merge "$pr_url" --auto --squash; then
+            gh pr checks "$pr_url" --watch --fail-fast
+            gh pr merge "$pr_url" --squash
+          fi
 
   # Failure alert. Any failed job above opens one issue (or comments on the open
   # one), so a failed sync is never silent. Closing the issue re-arms the alert.
