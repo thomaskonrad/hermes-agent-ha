@@ -1,4 +1,8 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 0.1.3
+
+- Runs Hermes Agent 0.23.5 (was 0.23.4). No other app changes.
+
 ## 0.1.2
 
 - Runs Hermes Agent 0.23.4 with its dashboard in the Home Assistant sidebar.
