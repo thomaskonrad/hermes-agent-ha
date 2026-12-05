@@ -14,11 +14,10 @@ Rules (see AGENTS.md):
       endpoint excludes prereleases and drafts, and canary tags are prereleases.
     * The desktop image index must exist and provide both linux/amd64 and
       linux/arm64, or nothing is changed.
-    * The app version is its own scheme, X.Y.Z, and is not the Hermes version.
-      A Hermes patch release (0.23.4 -> 0.23.5) bumps Z. A Hermes minor release
-      (0.23 -> 0.24) bumps Y and resets Z to 0. A Hermes major change, or a
-      version that is not newer, is refused for a maintainer decision.
-    * Nothing is published here. This only edits two files.
+    * A new stable X.Y.Z becomes the exact app version. A matching pin is a
+      no-op, even for an app-only X.Y.Z.N hotfix. Never downgrade the pin or
+      reuse or downgrade an app version for a different image.
+    * Roll Unreleased notes into the new changelog entry. Nothing is published.
 """
 
 from __future__ import annotations
@@ -43,7 +42,8 @@ FROM_LINE = re.compile(
     r"^FROM nousresearch/hermes-agent:v(\d+\.\d+\.\d+)-desktop@sha256:([0-9a-f]{64})$",
     re.MULTILINE,
 )
-APP_VERSION = re.compile(r'^version: "(\d+\.\d+\.\d+)"$', re.MULTILINE)
+APP_NUMBER = r"\d+\.\d+\.\d+(?:\.[1-9]\d*)?"
+APP_VERSION = re.compile(rf'^version: "({APP_NUMBER})"$', re.MULTILINE)
 
 
 class Refused(Exception):
@@ -112,39 +112,29 @@ def _triple(text: str) -> tuple[int, int, int]:
 
 
 def next_app_version(app: str, hermes_old: str, hermes_new: str) -> str:
-    """Return the app version that follows a Hermes bump. Refuses unsafe steps.
-
-    Hermes patch (0.23.4 -> 0.23.5): app Z + 1.
-    Hermes minor (0.23.x -> 0.24.y): app Y + 1, Z reset to 0.
-    Hermes major change, or a version that is not newer: refused.
-    The app's X is only changed by a maintainer, never here.
-    """
-    ax, ay, az = _triple(app)
-    old = _triple(hermes_old)
+    """Return the exact version of a newer stable upstream release."""
     new = _triple(hermes_new)
-    if new <= old:
+    if new <= _triple(hermes_old):
         raise Refused(f"Hermes {hermes_new} is not newer than {hermes_old}")
-    if new[0] != old[0]:
-        raise Refused(f"Hermes major change {hermes_old} -> {hermes_new} needs a maintainer decision")
-    if new[1] != old[1]:
-        return f"{ax}.{ay + 1}.0"
-    return f"{ax}.{ay}.{az + 1}"
+    if not re.fullmatch(APP_NUMBER, app):
+        raise Refused(f"not a X.Y.Z or X.Y.Z.N app version: {app!r}")
+    if new <= tuple(map(int, app.split("."))):
+        raise Refused(f"Hermes {hermes_new} is not newer than app {app}")
+    return hermes_new
 
 
 def changelog_with_entry(text: str, app_new: str, hermes_old: str, hermes_new: str) -> str:
-    """Return the changelog with a `## <app_new>` entry above the newest one.
-
-    The test_metadata check requires an entry for every app version, so the bump
-    must write one. The text is generic; a maintainer may edit it before merging.
-    Already present: returned unchanged.
-    """
+    """Promote Unreleased notes or insert a release section, leaving history intact."""
     heading = f"## {app_new}"
     if re.search(rf"^{re.escape(heading)}$", text, re.MULTILINE):
         return text
     entry = (
         f"{heading}\n\n"
-        f"- Runs Hermes Agent {hermes_new} (was {hermes_old}). No other app changes.\n\n"
+        f"- Runs Hermes Agent {hermes_new} (was {hermes_old}).\n\n"
     )
+    pending = re.search(r"^## Unreleased[ \t]*(?:\n|$)\n*", text, re.MULTILINE)
+    if pending:
+        return text[:pending.start()] + entry + text[pending.end():]
     match = re.search(r"^## ", text, re.MULTILINE)
     idx = match.start() if match else len(text)
     return text[:idx] + entry + text[idx:]
@@ -174,8 +164,7 @@ def bump() -> int:
     app_new = next_app_version(app_old, pinned_version, version)
     digest = desktop_index(tag)
 
-    # Compute both new file contents first. Nothing is written unless both
-    # rewrites succeed, so a refusal can never leave the two files disagreeing.
+    # Prepare the pin, manifest and changelog before writing any file.
     dockerfile = DOCKERFILE.read_text(encoding="utf-8")
     new_from = f"FROM nousresearch/hermes-agent:v{version}-desktop@sha256:{digest}"
     dockerfile, n = FROM_LINE.subn(new_from, dockerfile)

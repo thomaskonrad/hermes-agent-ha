@@ -1,4 +1,11 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 0.23.6
+
+- The app version now matches the bundled Hermes Agent version again. This
+  updates the app from 0.1.4; both releases run Hermes Agent 0.23.6.
+- Routine packaging fixes ship with the next stable Hermes release. Only an
+  urgent app-only fix gets an extra number, such as 0.23.6.1.
+
 ## 0.1.4
 
 - Runs Hermes Agent 0.23.6 (was 0.23.5). No other app changes.

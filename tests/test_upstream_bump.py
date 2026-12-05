@@ -105,37 +105,20 @@ def test_index_without_digest_is_refused(monkeypatch):
         ub.desktop_index("v0.23.5")
 
 
-# --- app version rule (the app has its own X.Y.Z scheme) --------------------
+# --- app version rule -------------------------------------------------------
 
-@pytest.mark.parametrize(
-    "app, hermes_old, hermes_new, expected",
-    [
-        ("0.1.0", "0.23.4", "0.23.5", "0.1.1"),   # Hermes patch -> app Z + 1
-        ("0.1.1", "0.23.4", "0.23.9", "0.1.2"),   # Hermes patch, several releases later
-        ("0.1.2", "0.23.4", "0.24.0", "0.2.0"),   # Hermes minor -> app Y + 1, Z reset
-        ("0.2.3", "0.24.1", "0.24.2", "0.2.4"),   # patch after a minor, same rule
-        ("0.2.3", "0.24.1", "0.25.0", "0.3.0"),   # next Hermes minor
-        ("1.4.2", "0.23.4", "0.23.5", "1.4.3"),   # the app's X is kept
-    ],
-)
-def test_app_version_follows_the_scheme(app, hermes_old, hermes_new, expected):
-    assert ub.next_app_version(app, hermes_old, hermes_new) == expected
+@pytest.mark.parametrize("upstream", ["0.23.5", "0.23.10", "0.24.2", "1.0.0"])
+def test_new_release_uses_exact_upstream_version(upstream):
+    assert ub.next_app_version("0.1.4", "0.23.4", upstream) == upstream
 
 
-@pytest.mark.parametrize(
-    "hermes_new, reason",
-    [
-        ("1.0.0", "major"),       # major change needs a human decision
-        ("0.23.4", "not newer"),  # same version
-        ("0.23.3", "not newer"),  # downgrade
-    ],
-)
-def test_unsafe_hermes_steps_are_refused(hermes_new, reason):
-    with pytest.raises(ub.Refused, match=reason):
-        ub.next_app_version("0.1.0", "0.23.4", hermes_new)
+@pytest.mark.parametrize("upstream", ["0.23.4", "0.23.3"])
+def test_non_advancing_pin_is_not_a_bump(upstream):
+    with pytest.raises(ub.Refused, match="not newer"):
+        ub.next_app_version("0.1.0", "0.23.4", upstream)
 
 
-@pytest.mark.parametrize("bad", ["0.1", "v0.1.0", "0.1.0-rc1", "x.y.z"])
+@pytest.mark.parametrize("bad", ["0.1", "v0.1.0", "0.1.0-rc1", "0.1.0.0", "x.y.z"])
 def test_malformed_versions_are_refused(bad):
     with pytest.raises(ub.Refused, match="X.Y.Z"):
         ub.next_app_version(bad, "0.23.4", "0.23.5")
@@ -143,12 +126,12 @@ def test_malformed_versions_are_refused(bad):
 
 # --- pin rewriter -----------------------------------------------------------
 
-def test_bump_rewrites_pin_and_app_patch(repo, monkeypatch):
+def test_bump_mirrors_upstream_patch(repo, monkeypatch):
     _fake_feeds(monkeypatch, tag="v0.23.5")
     assert ub.bump() == 0
     text = (repo / "Dockerfile").read_text(encoding="utf-8")
     assert f"FROM nousresearch/hermes-agent:v0.23.5-desktop@sha256:{DIGEST}" in text
-    assert 'version: "0.1.1"' in (repo / "config.yaml").read_text(encoding="utf-8")
+    assert 'version: "0.23.5"' in (repo / "config.yaml").read_text(encoding="utf-8")
 
 
 def test_bump_writes_the_changelog_entry_the_app_version_needs(repo, monkeypatch):
@@ -157,51 +140,78 @@ def test_bump_writes_the_changelog_entry_the_app_version_needs(repo, monkeypatch
     _fake_feeds(monkeypatch, tag="v0.23.5")
     assert ub.bump() == 0
     changelog = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 0.1.1\n" in changelog
+    assert "## 0.23.5\n" in changelog
     assert "Runs Hermes Agent 0.23.5 (was 0.23.4)" in changelog
+    assert "No other app changes" not in changelog
     # The new entry sits above the old one.
-    assert changelog.index("## 0.1.1") < changelog.index("## 0.1.0")
+    assert changelog.index("## 0.23.5") < changelog.index("## 0.1.0")
+
+
+def test_bump_rolls_unreleased_notes_into_new_release(repo, monkeypatch):
+    path = repo / "CHANGELOG.md"
+    prefix = "<!-- comment -->\n"
+    history = "## 0.1.0\n\n- Old entry.\n"
+    notes = "### Fixes\n\n- Fixed login.\n  Includes the sidebar.\n- Updated help.\n"
+    path.write_text(prefix + "## Unreleased\n\n" + notes + "\n" + history, encoding="utf-8")
+    _fake_feeds(monkeypatch, tag="v0.23.5")
+    assert ub.bump() == 0
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith(prefix) and text.endswith(history)
+    released = text.split("## 0.23.5\n", 1)[1].removesuffix(history)
+    assert "\n## " not in released  # notes belong to this version, not a later heading
+    assert notes in released
+    assert text.count(notes) == 1
+    assert "Runs Hermes Agent 0.23.5 (was 0.23.4)" in released
 
 
 def test_changelog_entry_is_added_only_once(repo, monkeypatch):
     _fake_feeds(monkeypatch, tag="v0.23.5")
     assert ub.bump() == 0
     once = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert ub.changelog_with_entry(once, "0.1.1", "0.23.4", "0.23.5") == once
+    assert ub.changelog_with_entry(once, "0.23.5", "0.23.4", "0.23.5") == once
 
 
-def test_bump_to_hermes_minor_bumps_app_minor(tmp_path, monkeypatch):
-    repo = _make_repo(tmp_path, monkeypatch, app_version="0.1.3")
-    _fake_feeds(monkeypatch, tag="v0.24.0")
-    assert ub.bump() == 0
-    assert 'version: "0.2.0"' in (repo / "config.yaml").read_text(encoding="utf-8")
-    assert "v0.24.0-desktop" in (repo / "Dockerfile").read_text(encoding="utf-8")
-    assert "## 0.2.0" in (repo / "CHANGELOG.md").read_text(encoding="utf-8")
-
-
-def test_bump_refuses_major_and_changes_nothing(repo, monkeypatch):
+def test_check_and_bump_accept_upstream_major(repo, monkeypatch, capsys):
     _fake_feeds(monkeypatch, tag="v1.0.0")
-    before_df = (repo / "Dockerfile").read_text(encoding="utf-8")
-    before_cfg = (repo / "config.yaml").read_text(encoding="utf-8")
-    with pytest.raises(ub.Refused, match="major"):
-        ub.bump()
-    assert (repo / "Dockerfile").read_text(encoding="utf-8") == before_df
-    assert (repo / "config.yaml").read_text(encoding="utf-8") == before_cfg
-
-
-def test_check_refuses_major_before_a_proposal_is_opened(repo, monkeypatch):
-    _fake_release(monkeypatch, "v1.0.0")
-    with pytest.raises(ub.Refused, match="major"):
-        ub.check()
-
-
-def test_bump_is_idempotent_when_already_current(repo, monkeypatch):
-    _fake_release(monkeypatch, "v0.23.4")
-    before_df = (repo / "Dockerfile").read_text(encoding="utf-8")
-    before_cfg = (repo / "config.yaml").read_text(encoding="utf-8")
+    assert ub.check() == 0
+    assert capsys.readouterr().out == "update-available: 0.23.4 -> 1.0.0\n"
     assert ub.bump() == 0
-    assert (repo / "Dockerfile").read_text(encoding="utf-8") == before_df
-    assert (repo / "config.yaml").read_text(encoding="utf-8") == before_cfg
+    assert 'version: "1.0.0"' in (repo / "config.yaml").read_text(encoding="utf-8")
+    assert f"v1.0.0-desktop@sha256:{DIGEST}" in (repo / "Dockerfile").read_text(encoding="utf-8")
+    assert "## 1.0.0\n" in (repo / "CHANGELOG.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("app", ["0.1.0", "0.23.4", "0.23.4.2"])
+@pytest.mark.parametrize("command", ["check", "bump"])
+def test_unchanged_pin_is_a_noop(tmp_path, monkeypatch, capsys, app, command):
+    repo = _make_repo(tmp_path, monkeypatch, app_version=app)
+    _fake_feeds(monkeypatch, tag="v0.23.4", digest="")
+    before = {path: path.read_bytes() for path in repo.iterdir()}
+    assert ub.main([command]) == 0
+    assert capsys.readouterr().out == "up-to-date: 0.23.4\n"
+    assert {path: path.read_bytes() for path in repo.iterdir()} == before
+
+
+def test_next_upstream_release_replaces_local_hotfix(tmp_path, monkeypatch):
+    repo = _make_repo(tmp_path, monkeypatch, app_version="0.23.4.12")
+    _fake_feeds(monkeypatch, tag="v0.23.5")
+    assert ub.check() == 0
+    assert ub.bump() == 0
+    assert 'version: "0.23.5"' in (repo / "config.yaml").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("command", ["check", "bump"])
+@pytest.mark.parametrize("app, tag", [
+    ("0.1.0", "v0.23.3"),    # would downgrade the upstream pin
+    ("0.23.10", "v0.23.5"),  # would downgrade the app version
+    ("0.23.5", "v0.23.5"),   # would reuse an app version for a different image
+])
+def test_unsafe_mirror_is_refused_without_writes(tmp_path, monkeypatch, command, app, tag):
+    repo = _make_repo(tmp_path, monkeypatch, app_version=app)
+    _fake_feeds(monkeypatch, tag=tag)
+    before = {path: path.read_bytes() for path in repo.iterdir()}
+    assert ub.main([command]) == 1
+    assert {path: path.read_bytes() for path in repo.iterdir()} == before
 
 
 def test_refusal_changes_nothing(repo, monkeypatch):

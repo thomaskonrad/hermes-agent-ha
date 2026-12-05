@@ -18,6 +18,14 @@ Or add `https://github.com/thomaskonrad/hermes-agent-ha` under
 requirements, the steps and the options are in
 [the documentation](hermes_agent/DOCS.md).
 
+## Updates
+
+The app version matches the stable Hermes Agent release it contains, including
+the major version. Routine Home Assistant fixes ship with the next Hermes
+release. A fourth number marks an urgent fix to the app only: for example,
+`0.23.6.1` still runs Hermes `0.23.6`. See the [app changelog](hermes_agent/CHANGELOG.md)
+for what changed.
+
 ## About this project
 
 This is an unofficial packaging of Hermes Agent for Home Assistant. It is not

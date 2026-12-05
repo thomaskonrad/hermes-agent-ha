@@ -68,7 +68,11 @@ For full documentation of Hermes, see the
   API keys and tokens, so store them somewhere safe.
 - Restoring a backup is intended to bring back the app's data as it was.
 - Backup and restore have **not yet been tested** on a real installation.
-- Updates are published as new versions of this app. Read the changelog first.
+- Read the app changelog before updating. The app version normally matches
+  the Hermes version it runs. Routine Home Assistant fixes arrive with the next
+  stable Hermes release. A fourth number (for example, `0.23.6.1`) means an
+  urgent Home Assistant app fix; Hermes itself is still `0.23.6`. The next
+  stable Hermes release goes back to three numbers.
 
 ## Security
 
