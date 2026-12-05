@@ -37,11 +37,30 @@ pass.
 
 - Keep changes focused. One topic per pull request.
 - Add or update a test for any behaviour change.
-- Update `hermes_agent/CHANGELOG.md` for anything users will notice.
-- Do not change the Hermes Agent version pin without also updating the
-  documentation and the changelog.
+- Follow the release rules below for version numbers and changelog entries.
 - Do not commit secrets, `.env` files, tokens or options fixtures with real
   values.
+
+## Versions and release notes
+
+- **Routine maintenance:** Leave `version` in `hermes_agent/config.yaml` and the
+  upstream image pin in `hermes_agent/Dockerfile` unchanged. Put user-visible
+  changes under `## Unreleased` in `hermes_agent/CHANGELOG.md`. Merging the PR
+  does not publish an image; these changes ship with the next stable Hermes release.
+- **Stable Hermes release:** The daily sync proposes the exact upstream `X.Y.Z`
+  as the app version, whether upstream changed the major, minor or patch number.
+  The release PR updates the image pin and includes the pending `Unreleased`
+  notes under `## X.Y.Z`. Leave previously published entries intact.
+- **Urgent app-only hotfix:** If the fix cannot wait, open a manual PR. Keep
+  the upstream image pin unchanged, set `version` in `hermes_agent/config.yaml`
+  to `X.Y.Z.N`, and add a matching `## X.Y.Z.N` changelog entry describing
+  what ships. `N` is a positive integer: start at `1` and increment it for each
+  further hotfix on the same upstream release. Merge through the usual checks;
+  the manifest version change triggers publishing. The next stable upstream
+  release drops the suffix (for example, `0.23.6` → `0.23.6.1` → `0.23.7`).
+- **Failed publish:** Open the Builder run for the original version-changing
+  push to `main` and choose **Re-run failed jobs**. If the fix requires a code
+  change, release it through a new version-changing PR; never reuse the tag.
 
 ## Ground rules
 

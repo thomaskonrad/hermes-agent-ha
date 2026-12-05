@@ -10,16 +10,6 @@ on:
   push:
     branches:
       - main
-  # Publishing happens automatically, only on a push to main that changes the app
-  # version (hermes_agent/config.yaml). A manual dispatch can publish on demand.
-  # Every required check (Tests, Lint) must pass before this workflow runs, because
-  # the branch protection rule on main only lets a commit land after they pass.
-  workflow_dispatch:
-    inputs:
-      publish:
-        description: "Push images to GHCR now (manual override)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -36,23 +26,18 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 0 # The push may span more than one commit.
 
-      # Publish only when the app version changed in this push. Routine pushes
-      # (docs, CI, tooling) build nothing and publish nothing.
-      - name: Detect app version change
+      # Metadata tests check the upstream pin; here we check the release sequence.
+      - name: Validate app version change
         id: version
+        env:
+          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          new=$(git show HEAD:hermes_agent/config.yaml | sed -n 's/^version: "\(.*\)"$/\1/p')
-          old=$(git show HEAD~1:hermes_agent/config.yaml 2>/dev/null | sed -n 's/^version: "\(.*\)"$/\1/p' || true)
-          if [ -n "$new" ] && [ "$new" != "$old" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::app version ${old:-none} -> ${new}: publishing"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::app version unchanged (${new}): not publishing"
-          fi
+          old=$(git show "$BASE_SHA:hermes_agent/config.yaml" | yq -er '.version')
+          new=$(yq -er '.version' hermes_agent/config.yaml)
+          python3 scripts/release_transition.py "$old" "$new" >> "$GITHUB_OUTPUT"
 
       - name: Get changed files
         id: changed_files
@@ -67,24 +52,15 @@ jobs:
         env:
           APPS: ${{ steps.apps.outputs.addons }}
           CHANGED_FILES: ${{ steps.changed_files.outputs.all_changed_files }}
-          EVENT_NAME: ${{ github.event_name }}
-          MANUAL_PUBLISH: ${{ inputs.publish }}
         run: |
           changed_apps=()
 
-          # A manual publish builds every app. Without this, a dispatch on a
-          # commit that changed no app file skips the build and publishes nothing.
-          # Only the explicit publish=true override triggers it; a plain manual
-          # run keeps the file-based selection below.
-          # Split the app list into an array without unquoted word splitting.
           read -r -a app_list <<< "${APPS}"
-          if [[ "${EVENT_NAME}" == "workflow_dispatch" && "${MANUAL_PUBLISH}" == "true" ]]; then
-            changed_apps=("${app_list[@]}")
           # If the workflow file itself changed, rebuild all apps
-          elif [[ "${CHANGED_FILES}" =~ \.github/workflows/(builder|build-app)\.yaml ]]; then
+          if [[ "${CHANGED_FILES}" =~ \.github/workflows/(builder|build-app)\.yaml ]]; then
             changed_apps=("${app_list[@]}")
           else
-            for app in ${APPS}; do
+            for app in "${app_list[@]}"; do
               for file in ${MONITORED_FILES}; do
                 if [[ "${CHANGED_FILES}" =~ ${app}/${file} ]]; then
                   changed_apps+=("${app}")
@@ -118,11 +94,16 @@ jobs:
         run: |
           set -euo pipefail
           for _ in $(seq 1 90); do
-            out=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" \
-              --jq '[.check_runs[] | select(.name=="Host unit tests" or .name=="Image amd64" or .name=="Image aarch64" or (.name|startswith("Lint app")))] | {pending: [.[] | select(.status!="completed")] | length, failed: [.[] | select(.status=="completed" and .conclusion!="success" and .conclusion!="skipped")] | length, total: length}')
-            pending=$(echo "$out" | jq -r .pending); failed=$(echo "$out" | jq -r .failed); total=$(echo "$out" | jq -r .total)
-            if [ "$failed" != "0" ]; then echo "::error::a required check failed on ${GITHUB_SHA}; not publishing"; exit 1; fi
-            if [ "$total" -ge 4 ] && [ "$pending" = "0" ]; then echo "required checks green on ${GITHUB_SHA}"; exit 0; fi
+            state=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" --jq '
+              ["Host unit tests", "Image amd64", "Image aarch64", "Lint app hermes_agent"] as $required
+              | [.check_runs[] | select(.app.slug == "github-actions" and (.name as $n | $required | index($n)))]
+              | if any(.[]; .status == "completed" and .conclusion != "success") then "failed"
+                elif all(.[]; .status == "completed") and ($required - map(.name) == []) then "passed"
+                else "pending" end')
+            case "$state" in
+              failed) echo "::error::a required check failed on ${GITHUB_SHA}; not publishing"; exit 1 ;;
+              passed) echo "required checks green on ${GITHUB_SHA}"; exit 0 ;;
+            esac
             sleep 20
           done
           echo "::error::required checks did not finish in time; not publishing"; exit 1
@@ -130,7 +111,9 @@ jobs:
   build-app:
     name: Build ${{ matrix.app }}
     needs: [init, verify]
-    if: always() && needs.init.outputs.changed == 'true' && (needs.verify.result == 'success' || needs.verify.result == 'skipped')
+    if: >-
+      !cancelled() && needs.init.result == 'success' && needs.init.outputs.changed == 'true' &&
+      (needs.verify.result == 'success' || needs.verify.result == 'skipped')
     permissions:
       contents: read
       id-token: write
@@ -142,6 +125,6 @@ jobs:
     uses: ./.github/workflows/build-app.yaml
     with:
       app: ${{ matrix.app }}
-      # Publish on a version change in a push to main, or on a manual override.
-      publish: ${{ (github.event_name == 'push' && needs.init.outputs.version_changed == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
+      # A skipped verify permits a test build, never a publish.
+      publish: ${{ needs.verify.result == 'success' }}
     secrets: inherit

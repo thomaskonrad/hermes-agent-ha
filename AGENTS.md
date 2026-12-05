@@ -39,8 +39,9 @@ metadata for the app store.
 - **Upstream releases flow in on their own.** The daily sync opens a pull request
   for a new stable Hermes release and merges it automatically once the required
   checks pass. That merge is the version change that triggers publishing.
-- **A manual publish is an override, not the normal path.** Use `workflow_dispatch`
-  with `publish=true` only to re-publish or to recover a failed publish.
+- **Urgent releases still require a version-changing PR.** If publishing fails,
+  re-run the failed jobs of the original `main` push. Do not publish from a
+  different commit under the same version.
 - **Never** delete published images, releases or packages without an explicit
   instruction from the maintainer.
 - **Never make the repository public** without an explicit instruction.
@@ -52,10 +53,12 @@ metadata for the app store.
 ## Versioning
 
 - The app `version` in `hermes_agent/config.yaml` is the single source of truth
-  for what users see and what the Supervisor compares. Bump it only when the
-  app changes in a way users can notice.
-- Upstream version pins follow the upstream release: app `0.22.5` runs Hermes
-  `0.22.5`.
+  for what users see and what the Supervisor compares. Regular releases match
+  the stable upstream version exactly. Leave it unchanged for routine app fixes
+  and dependency maintenance; collect user-facing notes under `## Unreleased`.
+- For an urgent app-only fix, manually release `X.Y.Z.N` (positive revision,
+  starting at 1) against the same upstream pin. The next upstream release
+  resumes the exact three-part version.
 - Use a new version and a changelog entry for every release. Never reuse a
   version number for a different image.
 

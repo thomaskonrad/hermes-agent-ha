@@ -101,9 +101,11 @@ def test_repository_yaml_present():
     assert repo["url"].startswith("https://github.com/")
 
 
-def test_app_version_uses_own_scheme():
-    # X.Y.Z of the app itself (AGENTS.md, Versioning), not the Hermes version.
-    assert re.fullmatch(r"\d+\.\d+\.\d+", _config()["version"])
+def test_app_version_matches_upstream_with_optional_hotfix():
+    dockerfile = (APP / "Dockerfile").read_text(encoding="utf-8")
+    pin = re.search(r"^FROM nousresearch/hermes-agent:v(\d+\.\d+\.\d+)-desktop@", dockerfile, re.M)
+    assert pin is not None
+    assert re.fullmatch(re.escape(pin[1]) + r"(?:\.[1-9][0-9]*)?", _config()["version"])
 
 
 def test_changelog_has_an_entry_for_the_app_version():
