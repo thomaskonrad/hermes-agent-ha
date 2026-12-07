@@ -51,6 +51,11 @@ def test_no_published_ports_or_webui():
     assert cfg["ingress"] is True
 
 
+def test_sidebar_opens_sessions_without_a_client_redirect():
+    # Supervisor appends this relative entry to the ingress URL.
+    assert _config().get("ingress_entry", "") == "sessions"
+
+
 def test_data_is_mounted_at_upstream_path_only():
     cfg = _config()
     assert cfg["map"] == [{"type": "data", "path": "/opt/data", "read_only": False}]

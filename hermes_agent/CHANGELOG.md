@@ -1,4 +1,9 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## Unreleased
+
+- Opening Hermes Agent from the Home Assistant sidebar now goes straight to
+  Sessions instead of showing an empty page while the dashboard redirects.
+
 ## 0.23.6
 
 - The app version now matches the bundled Hermes Agent version again. This

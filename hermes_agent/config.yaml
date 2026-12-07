@@ -15,6 +15,7 @@ stage: experimental
 init: false                      # s6-overlay runs as PID 1 (required)
 timeout: 60                      # the gateway wants more than the 10 s default to stop
 ingress: true
+ingress_entry: sessions
 panel_title: Hermes Agent
 panel_icon: mdi:robot-happy-outline
 
