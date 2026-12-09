@@ -1,4 +1,8 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.0.0
+
+- Runs Hermes Agent 1.0.0 (was 0.23.6).
+
 ## 0.23.6
 
 - The app version now matches the bundled Hermes Agent version again. This
