@@ -3,7 +3,7 @@
 # Mirror the stable upstream pin in the Dockerfile. Only urgent app-only
 # hotfixes add a fourth component (see CONTRIBUTING.md).
 name: Hermes Agent
-version: "0.23.6"
+version: "1.0.0"
 slug: hermes_agent
 description: Self-hosted AI agent with a dashboard, long-term memory, skills and a built-in browser
 url: https://github.com/thomaskonrad/hermes-agent-ha/tree/main/hermes_agent
