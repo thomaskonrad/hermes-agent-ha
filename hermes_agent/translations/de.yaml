@@ -1,0 +1,7 @@
+configuration:
+  test_origin:
+    name: Home-Assistant-Adresse für diesen Test
+    description: Verwende genau die Adresse aus dem Browser, ohne Pfad oder abschließenden Schrägstrich. Nutze möglichst HTTPS. Private IP-Adressen im LAN werden ebenfalls unterstützt.
+  owner_password:
+    name: Webapp-Passwort für hermes
+    description: Erzeuge für diesen Test ein eigenes Passwort (mindestens 16 Zeichen, davon 8 verschiedene). Melde dich in der Test-Webapp als hermes an. Verwende nicht dein Home-Assistant-Passwort.
