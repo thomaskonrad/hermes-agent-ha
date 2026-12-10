@@ -49,6 +49,13 @@ does not remove keys that Hermes already saved.
 
 ## Using Hermes
 
+**“The Web Dashboard is deprecated” after updating to 1.0.0:** You can keep
+using the sidebar. You do not need to run the migration command in the banner
+or change your profiles or sessions. Home Assistant displays the dashboard in
+an embedded frame; the replacement Webapp in Hermes 1.0.0 does not allow that.
+The [sidebar migration issue](https://github.com/thomaskonrad/hermes-agent-ha/issues/36)
+tracks the switch.
+
 Everything else is configured inside Hermes itself, in the dashboard:
 
 - **Model and provider:** Settings, then Model. You can also use the Chat tab.
