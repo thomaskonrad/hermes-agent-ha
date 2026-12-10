@@ -1,15 +1,11 @@
 #!/command/with-contenv sh
-# shellcheck shell=sh
-# The only app-owned service. nginx is the ingress front door on
-# :8099. Refuses to start unless the access allowlist exists and was generated
-# by 40-ingress-access (no `allow all` fallback).
+# All inputs to privileged nginx are fixed image paths or root-generated files.
 set -eu
-
-ACCESS=/run/hermes-ingress/supervisor-access.conf
-if [ ! -s "$ACCESS" ] || ! grep -q '^deny all;$' "$ACCESS"; then
-    echo "[ingress-proxy] FAIL-CLOSED: $ACCESS missing or invalid; not starting nginx" >&2
-    sleep 5
-    exit 1
-fi
-
-exec nginx -g 'daemon off;' -c /etc/nginx/nginx.conf
+umask 022
+run=/run/hermes-ingress
+mkdir -p "$run"
+/usr/bin/python3 -IS /usr/local/lib/hermes-ingress/access.py render /etc/hosts > "$run/access.tmp"
+printf 'include /etc/hermes-webapp/owner-gate.nginx;\n' >> "$run/access.tmp"
+mv -f "$run/access.tmp" "$run/supervisor-access.conf"
+ln -sfn /etc/hermes-webapp/policy/webapp-origins.map "$run/webapp-origins.map"
+exec /usr/sbin/nginx -g 'load_module /usr/lib/nginx/modules/ngx_http_js_module.so; daemon off;' -c /etc/hermes-webapp/nginx.conf

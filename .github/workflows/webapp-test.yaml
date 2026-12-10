@@ -1,0 +1,61 @@
+name: Webapp test (verify only)
+
+on:
+  push:
+    branches: [webapp-test]
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends nginx libnginx-mod-http-js
+      - run: python -m pytest -q -p no:cacheprovider tests --ignore=tests/test_options_seed.py
+
+  image:
+    name: Webapp boot (${{ matrix.arch }})
+    needs: host
+    timeout-minutes: 45
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, platform: linux/amd64, runner: ubuntu-24.04}
+          - {arch: aarch64, platform: linux/arm64, runner: ubuntu-24.04-arm}
+    env:
+      IMAGE: webapp-test:ci-${{ matrix.arch }}
+      ARCH: ${{ matrix.arch }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - name: Build from the branch like Supervisor (no build.yaml or BUILD_FROM)
+        run: |
+          version=$(yq -er '.version' hermes_agent/config.yaml)
+          docker buildx build --pull --load --platform "$PLATFORM" -t "$IMAGE" \
+            --build-arg "BUILD_ARCH=$ARCH" --build-arg "BUILD_VERSION=$version" \
+            --label io.hass.type=app --label "io.hass.arch=$ARCH" --label "io.hass.version=$version" hermes_agent
+          test "$(docker image inspect "$IMAGE" --format '{{.Architecture}}')" = "${PLATFORM#linux/}"
+      - name: Run existing in-image seeder suite
+        run: sh tests/run-in-image.sh "$IMAGE" "$PLATFORM"
+      - name: Install disposable browser and nginx stand-in
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends nginx
+          python -m pip install 'playwright==1.65.3'
+          python -m playwright install --with-deps --only-shell chromium
+      - name: Exercise candidate entrypoint, real owner session and ticketed browser socket
+        run: bash .github/workflows/webapp-test-boot.sh "$IMAGE"

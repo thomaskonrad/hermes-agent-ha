@@ -1,0 +1,13 @@
+# Included with the Supervisor ACL by the production service. No cache: a
+# restarted gateway must prove its current mode on the next HTTP or WS request.
+auth_request /_preview_owner_gate;
+# The HA panel uses owner login, never a native private-launch/window handoff.
+location ^~ /webapp/ { return 403; }
+location = /api/webapp/window-ticket { return 403; }
+location = /_preview_owner_gate {
+    internal;
+    js_import owner_gate from /etc/hermes-webapp/owner-gate.js;
+    js_fetch_timeout 3s;
+    js_fetch_max_response_buffer_size 8k;
+    js_content owner_gate.check;
+}
