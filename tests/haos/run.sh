@@ -3,10 +3,6 @@ set -euo pipefail
 umask 077
 root=$PWD
 [[ ${RUNNER_ENVIRONMENT:-} == github-hosted && ${RUNNER_ARCH:-} == X64 ]]
-if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
-  echo 'BLOCK: /dev/kvm absent or not accessible to runner user'
-  exit 1
-fi
 work=$(mktemp -d "$RUNNER_TEMP/haos.XXXXXXXX")
 cd "$work"
 vm=''
@@ -15,6 +11,19 @@ trap cleanup EXIT
 url=https://github.com/home-assistant/operating-system/releases/download/18.4/haos_ova-18.4.qcow2.xz
 curl -fsSL --retry 2 "$url" -o disk.qcow2.xz
 printf '%s  disk.qcow2.xz\n' 756ec485b1b153099ca53e88a5eebd63a801d56b791afe5c6d63ef94a35dc02d | sha256sum -c -
+# Observe the runner's default access; never change KVM ownership, mode or ACL.
+if [[ ! -e /dev/kvm ]]; then
+  echo 'BLOCK: runner does not expose /dev/kvm'
+  exit 1
+elif [[ ! -c /dev/kvm ]]; then
+  echo 'BLOCK: /dev/kvm is not a character device'
+  exit 1
+elif [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+  stat -c 'KVM device mode=%a owner=%U group=%G' /dev/kvm
+  echo "Runner group membership: $(id -Gn)"
+  echo 'BLOCK: existing /dev/kvm permissions do not grant the runner read/write access'
+  exit 1
+fi
 xz -d disk.qcow2.xz
 qemu-img resize disk.qcow2 48G
 cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
