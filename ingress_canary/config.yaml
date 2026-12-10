@@ -1,0 +1,11 @@
+name: HAOS ingress acceptance canary
+slug: haos_ingress_canary
+version: '1.0.0'
+description: Static marker for a disposable Supervisor ingress acceptance test
+arch: [amd64]
+boot: manual
+init: false
+ingress: true
+panel_admin: true
+options: {}
+schema: {}

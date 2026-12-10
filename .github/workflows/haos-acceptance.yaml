@@ -1,0 +1,28 @@
+name: HAOS ingress acceptance (verify only)
+on:
+  push:
+    branches: [verify-haos-ingress]
+permissions:
+  contents: read
+concurrency:
+  group: verify-haos-ingress
+  cancel-in-progress: true
+jobs:
+  vm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install runner tooling
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q playwright==1.65.3 requests
+          command -v google-chrome
+      - name: Boot verified official HAOS and exercise real Supervisor ingress
+        run: bash tests/haos/run.sh
