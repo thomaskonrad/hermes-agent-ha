@@ -1,42 +1,32 @@
-# Hermes Agent for Home Assistant. Stage stays experimental until the app has
-# been verified on real Home Assistant installations.
-# Mirror the stable upstream pin in the Dockerfile. Only urgent app-only
-# hotfixes add a fourth component (see CONTRIBUTING.md).
-name: Hermes Agent
-version: "1.0.0"
-slug: hermes_agent
-description: Self-hosted AI agent with a dashboard, long-term memory, skills and a built-in browser
-url: https://github.com/thomaskonrad/hermes-agent-ha/tree/main/hermes_agent
+name: Hermes Agent Webapp (Test)
+version: "1.0.0-beta.1"
+slug: hermes_agent_webapp_test
+description: Separate empty test instance for the Hermes Webapp in the Home Assistant sidebar
+url: https://github.com/thomaskonrad/hermes-agent-ha/tree/webapp-test/hermes_agent
 arch:
   - aarch64
   - amd64
-image: ghcr.io/thomaskonrad/hermes-agent-ha
+# Source-build this branch on install. Never select the stable or Browser Preview image.
+boot: manual
 stage: experimental
-init: false                      # s6-overlay runs as PID 1 (required)
-timeout: 60                      # the gateway wants more than the 10 s default to stop
+init: false
+timeout: 60
 ingress: true
-panel_title: Hermes Agent
-panel_icon: mdi:robot-happy-outline
-
+panel_title: Hermes Webapp (Test)
+panel_icon: mdi:flask-outline
 map:
   - type: data
-    path: /opt/data              # upstream's own data path
+    path: /opt/data
     read_only: false
-
 backup: cold
-
 environment:
-  HERMES_DASHBOARD: "1"
-  HERMES_DASHBOARD_HOST: "127.0.0.1"
+  HERMES_DASHBOARD: "0"
   HERMES_GATEWAY_BOOTSTRAP_STATE: "running"
-
 options:
-  openrouter_api_key: ""
-  ha_token: ""
+  test_origin: ""
+  owner_password: ""
 schema:
-  openrouter_api_key: "password?"
-  ha_token: "password?"
-
-# Hardening: every value is the safest one.
+  test_origin: "str?"
+  owner_password: "password?"
 privileged: []
 devices: []

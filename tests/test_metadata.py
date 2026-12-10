@@ -60,10 +60,11 @@ def test_backup_is_cold():
     assert _config()["backup"] == "cold"
 
 
-def test_only_two_bootstrap_options():
+def test_only_preview_options():
     cfg = _config()
-    assert set(cfg["options"]) == {"openrouter_api_key", "ha_token"}
-    assert cfg["schema"] == {"openrouter_api_key": "password?", "ha_token": "password?"}
+    assert cfg["options"] == {"test_origin": "", "owner_password": ""}
+    assert set(cfg["schema"]) == set(cfg["options"])
+    assert cfg["schema"]["owner_password"] == "password?"
 
 
 def test_arch_is_64_bit_only():
@@ -72,11 +73,12 @@ def test_arch_is_64_bit_only():
 
 def test_watchdog_key_is_removed_and_healthcheck_owns_liveness():
     # The linter reports `watchdog` as obsolete; liveness moved to a Dockerfile
-    # HEALTHCHECK that probes the dashboard on loopback (see Dockerfile).
+    # HEALTHCHECK that probes the owner-gated Webapp on loopback.
     assert "watchdog" not in _config()
     dockerfile = (APP / "Dockerfile").read_text(encoding="utf-8")
     assert "HEALTHCHECK" in dockerfile
-    assert "http://127.0.0.1:9119/api/status" in dockerfile
+    assert "http://127.0.0.1:9120/api/health" in dockerfile
+    assert "auth_required" in dockerfile.split("HEALTHCHECK", 1)[1]
 
 
 def test_translations_cover_every_option():
@@ -97,15 +99,15 @@ def test_dockerfile_base_is_pinned_by_digest():
 
 def test_repository_yaml_present():
     repo = yaml.safe_load((ROOT / "repository.yaml").read_text(encoding="utf-8"))
-    assert repo["name"] == "Hermes Agent"
+    assert repo["name"] == "Hermes Agent Webapp Test"
     assert repo["url"].startswith("https://github.com/")
 
 
-def test_app_version_matches_upstream_with_optional_hotfix():
+def test_preview_beta_matches_pinned_upstream():
     dockerfile = (APP / "Dockerfile").read_text(encoding="utf-8")
     pin = re.search(r"^FROM nousresearch/hermes-agent:v(\d+\.\d+\.\d+)-desktop@", dockerfile, re.M)
     assert pin is not None
-    assert re.fullmatch(re.escape(pin[1]) + r"(?:\.[1-9][0-9]*)?", _config()["version"])
+    assert _config()["version"] == pin[1] + "-beta.1" == "1.0.0-beta.1"
 
 
 def test_changelog_has_an_entry_for_the_app_version():

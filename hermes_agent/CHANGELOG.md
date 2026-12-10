@@ -1,4 +1,8 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.0.0-beta.1
+
+- Separate, source-built Webapp test app with its own data, a manually selected HA address and an independent `owner` login. No upgrade or migration of the stable app.
+
 ## 1.0.0
 
 - Runs Hermes Agent 1.0.0 (was 0.23.6).

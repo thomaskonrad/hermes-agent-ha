@@ -1,47 +1,27 @@
-# Hermes Agent as a Home Assistant app.
-#
-# The base is pinned by digest: upstream v0.23.4-desktop (multi-arch index,
-# Do not change the pin without re-running the test suites and the app linter.
+# Side-by-side Webapp experiment only. Keep the upstream code and supervision tree.
 FROM nousresearch/hermes-agent:v1.0.0-desktop@sha256:abc668a013934b679b1306f955ea3f069920a34d419b5252244bc07e8aba6b98
 
-# The only software the app adds: the ingress web tier.
-# The RUN below performs a build-time nginx syntax check with a throwaway
-# fixture allowlist, which is removed in the same layer. The real allowlist is
-# generated at container start by 40-ingress-access.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends nginx \
+ && apt-get install -y --no-install-recommends nginx libnginx-mod-http-js \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 COPY rootfs/ /
+ENV HERMES_MANAGED_DIR=/etc/hermes-webapp/policy HERMES_CONFIG_BACKEND=file HERMES_DASHBOARD=0
 
-RUN set -eux; \
-    mkdir -p /var/log/nginx /run/hermes-ingress; \
-    chmod 0755 /etc/cont-init.d/40-ingress-access \
-      /etc/cont-init.d/50-hermes-app-options \
-      /usr/local/bin/hermes-app-seed \
-      /usr/local/lib/hermes-ingress/access.py \
-      /etc/s6-overlay/s6-rc.d/ingress-proxy/run; \
-    chmod 0644 /usr/local/lib/hermes-ingress/access.py; \
-    chmod 0755 /usr/local/lib/hermes-ingress; \
+RUN set -eu; \
+    install -d -o root -g hermes -m 2750 /etc/hermes-webapp/policy; \
+    chmod 0755 /usr/local/bin/hermes-webapp-test-entrypoint /etc/cont-init.d/01-webapp-test-start \
+        /etc/s6-overlay/s6-rc.d/ingress-proxy/run; \
     mkdir -p /run/hermes-ingress; \
-    printf 'allow 192.0.2.1;\ndeny all;\n' > /run/hermes-ingress/supervisor-access.conf; \
-    nginx -t -c /etc/nginx/nginx.conf; \
-    rm -f /run/hermes-ingress/supervisor-access.conf
+    printf 'allow 192.0.2.1;\ndeny all;\ninclude /etc/hermes-webapp/owner-gate.nginx;\n' > /run/hermes-ingress/supervisor-access.conf; \
+    touch /run/hermes-ingress/webapp-origins.map; \
+    nginx -t -g 'load_module /usr/lib/nginx/modules/ngx_http_js_module.so;' -c /etc/hermes-webapp/nginx.conf; \
+    rm -f /run/hermes-ingress/supervisor-access.conf /run/hermes-ingress/webapp-origins.map
 
-LABEL org.opencontainers.image.title="Home Assistant App: Hermes Agent" \
-      org.opencontainers.image.description="Self-hosted AI agent with dashboard, memory, skills and a shared browser" \
-      org.opencontainers.image.source="https://github.com/thomaskonrad/hermes-agent-ha" \
-      org.opencontainers.image.licenses="MIT"
+# A successful health response from a private-launch listener is NOT healthy.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=240s --retries=3 \
+    CMD /usr/bin/curl -q --noproxy '*' -fsS --max-time 4 http://127.0.0.1:9120/api/health | /usr/bin/grep -Eq '"auth_required":[[:space:]]*true([,}])' \
+        && test "$(/usr/bin/curl -q --noproxy '*' -s --max-time 4 -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/)" = 403
 
-# Liveness of the web tier. Replaces the obsolete `watchdog`
-# config key. It checks the dashboard the proxy fronts, directly on loopback:
-# going through :8099 would always be refused by the Supervisor-source
-# allowlist (loopback is not allowed), so it could never report healthy.
-HEALTHCHECK --interval=120s --timeout=15s --start-period=120s --retries=2 \
-    CMD curl -fsS -o /dev/null http://127.0.0.1:9119/api/status || exit 1
-
-# Keep upstream's dispatcher (it runs s6-overlay's /init) and stay alive:
-# HA has no command of its own to give us, and an empty CMD would make
-# upstream's wrapper start the interactive TUI as the container's main program.
-ENTRYPOINT ["/opt/hermes/docker/entrypoint-dispatch.sh"]
+ENTRYPOINT ["/usr/local/bin/hermes-webapp-test-entrypoint"]
 CMD ["sleep", "infinity"]

@@ -1,12 +1,7 @@
 configuration:
-  openrouter_api_key:
-    name: OpenRouter API key
-    description: >-
-      Optional. Used only on the very first start to give Hermes a model
-      provider. Leave empty to pick a provider in the Hermes dashboard instead.
-  ha_token:
-    name: Home Assistant token
-    description: >-
-      Optional. A long-lived access token (Profile → Security → Long-lived
-      access tokens). Used only on the first start to connect Hermes to this
-      Home Assistant. A dedicated non-admin user is recommended.
+  test_origin:
+    name: Home Assistant address for this test
+    description: One exact browser origin, without a path or trailing slash. Prefer your HTTPS address; private LAN IP addresses are also supported.
+  owner_password:
+    name: Test owner password
+    description: Generate a different password for this test (at least 16 characters, 8 distinct). Sign in as owner. Do not enter your Home Assistant password here.

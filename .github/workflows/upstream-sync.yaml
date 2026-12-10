@@ -19,6 +19,8 @@ concurrency:
 
 jobs:
   detect:
+    # Never use the installable preview branch as a source for an automatic main PR.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     # Read-only. pull-requests: read lets the duplicate check query pull requests.
     permissions:

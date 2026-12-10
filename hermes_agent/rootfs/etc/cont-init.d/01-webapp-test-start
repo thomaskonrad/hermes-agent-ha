@@ -1,0 +1,8 @@
+#!/command/with-contenv sh
+# After 01-hermes-setup, before 02-reconcile-profiles. Preserve a stopped slot.
+exec s6-setuidgid hermes sh -eu -c '
+    cd /opt/data
+    if [ ! -e gateway_state.json ]; then
+        umask 077; set -C
+        printf "%s\n" "{\"gateway_state\":\"running\"}" > gateway_state.json
+    fi'
