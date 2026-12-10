@@ -38,14 +38,15 @@ def browser_session(origin, password, executable=None):
 
             assert api('api/auth/me')[0] == 401, 'anonymous identity not denied'
             assert api('api/webapp/socket-ticket?socket=gateway', 'POST')[0] in (401, 403), 'anonymous ticket'
-            login = dict(provider='basic', username='owner', password='FAKE-TEST-incorrect')
+            login = dict(provider='basic', username='hermes', password='FAKE-TEST-incorrect')
             assert api('auth/password-login', 'POST', login)[0] == 401, 'incorrect password was not denied'
             # First exercise the transport before the full renderer opens its own
             # session, so our probe cannot contend with the renderer for a socket.
             login['password'] = password
+            assert api('auth/password-login', 'POST', {**login, 'username': 'owner'})[0] == 401, 'old username accepted'
             assert api('auth/password-login', 'POST', login)[0] == 200, 'owner sign-in failed'
             status, identity = api('api/auth/me')
-            assert status == 200 and identity['user_id'] == 'owner' and identity['provider'] == 'basic', 'wrong identity'
+            assert status == 200 and identity['user_id'] == 'hermes' and identity['provider'] == 'basic', 'wrong identity'
             assert any(c['httpOnly'] and c['path'] == PREFIX for c in page.context.cookies()), 'session cookie scope'
             status, body = api('api/webapp/socket-ticket?socket=gateway', 'POST')
             assert status == 200 and body.get('ticket'), 'ticket issuance failed'
@@ -68,7 +69,7 @@ def browser_session(origin, password, executable=None):
             assert api('auth/logout', 'POST')[0] == 0 and api('api/auth/me')[0] == 401, 'logout failed'
             # Independently exercise the shipped form and authenticated renderer.
             form = frame.locator('form[data-provider="basic"]')
-            form.locator('input[name=username]').fill('owner')
+            form.locator('input[name=username]').fill('hermes')
             form.locator('input[name=password]').fill(password)
             form.locator('button[type=submit]').click()
             page.wait_for_function("document.querySelector('iframe').contentWindow.__HERMES_UI_SURFACE__ === 'webapp'")

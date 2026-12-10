@@ -1,4 +1,9 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.0.0-beta.2
+
+- Sign in to the test Webapp as `hermes` instead of `owner`. The account still has owner access, and your configured test password stays the same.
+- The password setting now shows the username in both English and German.
+
 ## 1.0.0-beta.1
 
 - Separate, source-built Webapp test app with its own data, a manually selected HA address and an independent `owner` login. No upgrade or migration of the stable app.

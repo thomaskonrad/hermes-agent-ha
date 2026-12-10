@@ -1,5 +1,5 @@
 name: Hermes Agent Webapp (Test)
-version: "1.0.0-beta.1"
+version: "1.0.0-beta.2"
 slug: hermes_agent_webapp_test
 description: Separate empty test instance for the Hermes Webapp in the Home Assistant sidebar
 url: https://github.com/thomaskonrad/hermes-agent-ha/tree/webapp-test/hermes_agent

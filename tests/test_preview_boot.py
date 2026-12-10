@@ -34,7 +34,7 @@ def test_provisions_one_gated_origin_without_persisting_plaintext(tmp_path):
     assert cfg['webapp'] == dict(host='127.0.0.1', port=9120, enabled=True, public_url=origin)
     assert (policy / 'webapp-origins.map').read_text() == f'"panel.example.invalid:8443" "{origin}";\n'
     env = dict(line.split('=', 1) for line in (policy / '.env').read_text().splitlines())
-    assert env['HERMES_DASHBOARD_BASIC_AUTH_USERNAME'] == 'owner'
+    assert env['HERMES_DASHBOARD_BASIC_AUTH_USERNAME'] == 'hermes'
     assert env['HERMES_CONFIG_BACKEND'] == 'file'
     assert cfg['dashboard']['session_token_auth']['enabled'] is False
     scheme, n, r, p, salt, digest = env['HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH'].split('$')

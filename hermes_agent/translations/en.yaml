@@ -3,5 +3,5 @@ configuration:
     name: Home Assistant address for this test
     description: One exact browser origin, without a path or trailing slash. Prefer your HTTPS address; private LAN IP addresses are also supported.
   owner_password:
-    name: Test owner password
-    description: Generate a different password for this test (at least 16 characters, 8 distinct). Sign in as owner. Do not enter your Home Assistant password here.
+    name: Webapp password for hermes
+    description: Generate a different password for this test (at least 16 characters, 8 distinct). Sign in to the test Webapp as hermes. Do not enter your Home Assistant password here.

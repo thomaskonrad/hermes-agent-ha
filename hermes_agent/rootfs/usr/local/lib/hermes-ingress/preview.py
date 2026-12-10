@@ -84,7 +84,7 @@ def provision(home, policy):
     for name, text in (
         ('config.yaml', json.dumps(policy_doc)),
         ('.env', 'HERMES_CONFIG_BACKEND=file\n'
-                 'HERMES_DASHBOARD_BASIC_AUTH_USERNAME=owner\n'
+                 'HERMES_DASHBOARD_BASIC_AUTH_USERNAME=hermes\n'
                  'HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=\n'
                  f'HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH={password_hash}\n'
                  f'HERMES_DASHBOARD_BASIC_AUTH_SECRET={secrets.token_hex(32)}\n'),

@@ -10,6 +10,7 @@ from __future__ import annotations
 import pathlib
 import re
 
+import pytest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -81,8 +82,12 @@ def test_watchdog_key_is_removed_and_healthcheck_owns_liveness():
     assert "auth_required" in dockerfile.split("HEALTHCHECK", 1)[1]
 
 
-def test_translations_cover_every_option():
-    translations = yaml.safe_load((APP / "translations" / "en.yaml").read_text(encoding="utf-8"))
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_translations_cover_every_option(language):
+    translation_file = APP / "translations" / f"{language}.yaml"
+    assert translation_file.is_file()
+    translations = yaml.safe_load(translation_file.read_text(encoding="utf-8"))
+    assert "hermes" in translations["configuration"]["owner_password"]["name"].split()
     options = set(_config()["options"])
     assert set(translations["configuration"]) == options
     for key in options:
@@ -107,7 +112,7 @@ def test_preview_beta_matches_pinned_upstream():
     dockerfile = (APP / "Dockerfile").read_text(encoding="utf-8")
     pin = re.search(r"^FROM nousresearch/hermes-agent:v(\d+\.\d+\.\d+)-desktop@", dockerfile, re.M)
     assert pin is not None
-    assert _config()["version"] == pin[1] + "-beta.1" == "1.0.0-beta.1"
+    assert _config()["version"] == pin[1] + "-beta.2" == "1.0.0-beta.2"
 
 
 def test_changelog_has_an_entry_for_the_app_version():
