@@ -2,7 +2,7 @@
 #
 # The base is pinned by digest: upstream v0.23.4-desktop (multi-arch index,
 # Do not change the pin without re-running the test suites and the app linter.
-FROM nousresearch/hermes-agent:v1.0.0-desktop@sha256:abc668a013934b679b1306f955ea3f069920a34d419b5252244bc07e8aba6b98
+FROM nousresearch/hermes-agent:v1.0.1-desktop@sha256:6744ddda9e8feb07ec6306b0ed74eb676c04a159b5a897cb822c5c3f430e1944
 
 # The only software the app adds: the ingress web tier.
 # The RUN below performs a build-time nginx syntax check with a throwaway
