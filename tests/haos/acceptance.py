@@ -1,6 +1,7 @@
 """Run only on the disposable VM launched by run.sh; output fixed labels, not logs."""
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -12,6 +13,7 @@ from urllib.parse import urlsplit
 import requests
 from playwright.sync_api import TimeoutError as BrowserTimeout, sync_playwright
 from websockets.sync.client import connect
+from jobs import result as job_result
 
 PRIMARY = 'http://localhost:18123'
 LATE = 'http://ha-late.test:18123'
@@ -109,10 +111,54 @@ class Management:
         return reply['result']
 
 
+def background_install(api, slug):
+    start = api(f'/store/addons/{slug}/install', 'post', {'background': True})
+    if not start:
+        return  # Already finished; still verify installed info below.
+    job_id = start['job_id']
+    assert re.fullmatch(r'[a-fA-F0-9-]{32,36}', job_id)
+    print('JOB: Supervisor accepted background install')
+    deadline = time.monotonic() + 32 * 60
+    disk_size = os.stat('disk.qcow2').st_blocks
+    while time.monotonic() < deadline:
+        info = api(f'/jobs/{job_id}')
+        outcome = job_result(info)
+        if outcome == 'completed':
+            print('JOB: Supervisor completed background install')
+            return
+        if outcome == 'failed':
+            print('JOB: Supervisor recorded install error')
+            raise ApiError
+        size = os.stat('disk.qcow2').st_blocks
+        print('JOB: running disk growing' if size > disk_size else 'JOB: running disk not growing')
+        disk_size = size
+        if shutil.disk_usage('.').free < 2 * 1024**3:
+            print('BLOCK: runner storage low')
+            raise RuntimeError
+        time.sleep(30)
+    print('BLOCK: Supervisor install still running at deadline')
+    raise TimeoutError
+
+
+def start_diagnostic(page, slug):
+    # Normal authenticated admin log view; no log bytes leave the browser.
+    matched = page.evaluate("""async slug => {
+      const hass = document.querySelector('home-assistant')?.hass;
+      if (!hass) return false;
+      const r = await hass.fetchWithAuth('/api/hassio/addons/' + slug + '/logs');
+      return r.ok && (await r.text()).includes('Webapp test not started: check test_origin and owner_password in app options.');
+    }""", slug)
+    if matched:
+        print('APP: packaged first-start option check rejected shipped defaults')
+
+
 def install(api, slug):
     label = 'preview' if slug.endswith('_' + PREVIEW) else 'canary'
     checkpoint(label + ' Supervisor install')
-    api(f'/addons/{slug}/install', 'post')
+    if label == 'preview':
+        background_install(api, slug)
+    else:
+        api(f'/addons/{slug}/install', 'post')
     checkpoint(label + ' installed app info')
     info = api(f'/addons/{slug}/info')
     assert info['slug'] == slug and info['ingress'] and info['protected']
@@ -208,6 +254,9 @@ def main():
         alt_marker = marker(alternate, canary)
         if primary_marker[0] and alt_marker[0]:
             print('PASS: authenticated canary iframe on two distinct origins')
+        if not primary_marker[0]:
+            checkpoint('repeat primary sidebar after canary warmup')
+            primary_marker = marker(first, canary)
         baseline = all(primary_marker + alt_marker)
         if baseline:
             print('PASS: authenticated canary sidebar on two distinct origins')
@@ -230,6 +279,8 @@ def main():
                 failure = 'preview did not remain started (' + (state if state in ('error','stopped','unknown','startup') else 'other') + ')'
         if failure:
             print('FAIL:', failure)
+            if stage == 'actual unchanged preview start with shipped defaults':
+                start_diagnostic(first, app)
         checkpoint('introduce second local hostname after start attempt')
         subprocess.run(['sudo', 'tee', '-a', '/etc/hosts'], input='\n127.0.0.1 ha-late.test\n', text=True,
                        stdout=subprocess.DEVNULL, check=True)

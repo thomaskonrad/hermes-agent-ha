@@ -10,7 +10,7 @@ concurrency:
 jobs:
   vm:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
