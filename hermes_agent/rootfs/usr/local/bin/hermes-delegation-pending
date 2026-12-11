@@ -1,0 +1,9 @@
+#!/bin/sh
+# Never run /init, load user configuration, seed a gateway or proxy a request here.
+set -eu
+umask 022
+run=/run/hermes-ingress
+mkdir -p "$run"
+/usr/bin/python3 -IS /usr/local/lib/hermes-ingress/access.py render /etc/hosts > "$run/access.tmp"
+mv -f "$run/access.tmp" "$run/supervisor-access.conf"
+exec /usr/sbin/nginx -g 'daemon off;' -c /etc/hermes-webapp/pending/nginx.conf

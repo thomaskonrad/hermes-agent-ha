@@ -1,11 +1,11 @@
-name: HAOS ingress acceptance (verify only)
+name: HAOS locked startup (not Dashboard acceptance)
 on:
   push:
-    branches: [verify-haos-ingress]
+    branches: [verify-haos-delegation-stage]
 permissions:
   contents: read
 concurrency:
-  group: verify-haos-ingress
+  group: verify-haos-delegation-stage
   cancel-in-progress: true
 jobs:
   vm:

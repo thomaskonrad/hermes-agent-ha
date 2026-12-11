@@ -130,6 +130,26 @@ def proxy(tmp_path, gateway):
         yield request
 
 
+def test_pending_listener_serves_only_locked_status_for_supervisor(tmp_path, gateway, monkeypatch):
+    pending = CONF / 'pending'
+    assert (pending / 'nginx.conf').is_file(), 'missing isolated pending ingress listener'
+    (tmp_path / 'pending').mkdir()
+    shutil.copyfile(pending / 'status.html', tmp_path / 'pending/status.html')
+    monkeypatch.setattr(__import__(__name__), 'CONF', pending)
+    user = {'X-Remote-User-Id': 'a' * 32}
+    gateway.requests.clear()
+    with running_proxy(tmp_path, gateway) as request:
+        status, headers, body = request('/', headers=user)
+        assert status == 200 and b'hermes-delegation-pending' in body
+        assert headers['Cache-Control'] == 'no-store' and headers['Set-Cookie'] is None
+        assert request('/')[0] == 403
+        assert request('/', headers=user, source='127.0.0.2')[0] == 403
+        for path, method in [('/api/auth/me', 'GET'), ('/webapp/launch', 'GET'),
+                             ('/api/webapp/socket-ticket?socket=gateway', 'POST'), ('/api/ws', 'GET')]:
+            assert request(path, method=method, headers=user)[0] == 403
+        assert not gateway.requests
+
+
 def test_transport(tmp_path, gateway):
     gateway.requests.clear()
     gateway.reply = (200, [('Content-Type', 'application/json')], b'fixture')

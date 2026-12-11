@@ -1,8 +1,8 @@
-name: Hermes Agent Webapp (Test)
-version: "1.0.1-beta.1"
-slug: hermes_agent_webapp_test
+name: Hermes Delegation (Verification)
+version: "1.0.1-verify.1"
+slug: hermes_delegation_verify
 description: Separate empty test instance for the Hermes Webapp in the Home Assistant sidebar
-url: https://github.com/thomaskonrad/hermes-agent-ha/tree/webapp-test/hermes_agent
+url: https://github.com/thomaskonrad/hermes-agent-ha/tree/verify-haos-delegation-stage/hermes_agent
 arch:
   - aarch64
   - amd64
@@ -12,7 +12,8 @@ stage: experimental
 init: false
 timeout: 60
 ingress: true
-panel_title: Hermes Webapp (Test)
+panel_admin: true
+panel_title: Hermes Delegation (Verification)
 panel_icon: mdi:flask-outline
 map:
   - type: data

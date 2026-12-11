@@ -69,6 +69,10 @@ def provision(home, policy):
     origin, password = options['test_origin'], options['owner_password']
     if not isinstance(origin, str) or not isinstance(password, str):
         raise ValueError('invalid options')
+    if origin == password == '':
+        (policy / '.env').unlink(missing_ok=True)
+        (policy / 'config.yaml').unlink(missing_ok=True)
+        return 'pending'
     authority = browser_authority(origin)
     if not (16 <= len(password) and len(password.encode()) <= 1024 and len(set(password)) >= 8 and password.isprintable()):
         raise ValueError('use a separate generated owner password')
@@ -94,10 +98,11 @@ def provision(home, policy):
         path.unlink(missing_ok=True)
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640), 'w') as stream:
             stream.write(text)
+    return 'configured'
 
 
 if __name__ == '__main__':
     try:
-        provision(Path('/opt/data'), Path('/etc/hermes-webapp/policy'))
+        print(provision(Path('/opt/data'), Path('/etc/hermes-webapp/policy')))
     except (OSError, KeyError, TypeError, ValueError, RecursionError):
         sys.exit('Webapp test not started: check test_origin and owner_password in app options.')

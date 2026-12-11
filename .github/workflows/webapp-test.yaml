@@ -2,7 +2,7 @@ name: Webapp test (verify only)
 
 on:
   push:
-    branches: [webapp-test]
+    branches: [webapp-test, verify-haos-delegation-stage]
 
 permissions:
   contents: read

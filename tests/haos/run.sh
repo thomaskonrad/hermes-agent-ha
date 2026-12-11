@@ -8,9 +8,13 @@ cd "$work"
 vm=''
 cleanup() { if [[ -n $vm ]]; then kill "$vm" 2>/dev/null || true; wait "$vm" || true; fi; rm -rf "$work"; }
 trap cleanup EXIT
-# Exact app subtree from webapp-test commit 3ed2f2d; the store below serves this copy.
-[[ $(git -C "$root" rev-parse HEAD:hermes_agent) == 59238d49fdc4041acb7e451f8d71da683d67da65 ]]
-echo 'PASS: preview source tree matches webapp-test 1.0.1-beta.1'
+# Refuse to test a different revision than the one the guest store will install.
+verify_head() {
+  [[ $GITHUB_REF_NAME == verify-haos-delegation-stage ]]
+  [[ $(git -C "$root" rev-parse HEAD) == "$GITHUB_SHA" ]]
+  [[ $(git -C "$root" ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1) == "$GITHUB_SHA" ]]
+}
+verify_head
 url=https://github.com/home-assistant/operating-system/releases/download/18.4/haos_ova-18.4.qcow2.xz
 curl -fsSL --retry 2 "$url" -o disk.qcow2.xz
 printf '%s  disk.qcow2.xz\n' 756ec485b1b153099ca53e88a5eebd63a801d56b791afe5c6d63ef94a35dc02d | sha256sum -c -
@@ -36,3 +40,4 @@ vm=$!
 python3 -u "$root/tests/haos/boot.py" "$vm"
 echo 'PASS: fresh Core onboarding on HAOS guest'
 "$RUNNER_TEMP/venv/bin/python" -u "$root/tests/haos/acceptance.py"
+verify_head

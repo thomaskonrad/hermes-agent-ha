@@ -11,8 +11,9 @@ APP = ROOT / 'hermes_agent'
 
 def test_preview_identity_and_source_build():
     cfg = yaml.safe_load((APP / 'config.yaml').read_text())
-    assert cfg['name'] == 'Hermes Agent Webapp (Test)'
-    assert cfg['slug'] == 'hermes_agent_webapp_test'
+    assert cfg['name'] == 'Hermes Delegation (Verification)'
+    assert cfg['slug'] == 'hermes_delegation_verify'
+    assert cfg['panel_admin'] is True
     assert cfg['boot'] == 'manual'
     assert 'image' not in cfg  # Supervisor must build the checked-out branch.
     assert not any((APP / ('build.' + ext)).exists() for ext in ('yaml', 'yml', 'json'))
@@ -37,7 +38,7 @@ def test_preview_push_has_only_read_only_verification():
             triggered[path.name] = workflow
     assert set(triggered) == {'webapp-test.yaml'}
     preview = triggered['webapp-test.yaml']
-    assert preview[True] == {'push': {'branches': ['webapp-test']}}
+    assert preview[True] == {'push': {'branches': ['webapp-test', 'verify-haos-delegation-stage']}}
     sync = yaml.safe_load((workflows / 'upstream-sync.yaml').read_text())
     assert sync['jobs']['detect']['if'] == "github.ref == 'refs/heads/main'"
     assert preview['permissions'] == {'contents': 'read'}

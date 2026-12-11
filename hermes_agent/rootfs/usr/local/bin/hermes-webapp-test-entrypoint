@@ -2,7 +2,12 @@
 # Validate before starting PID 1's supervision tree: a failed cont-init hook
 # alone does not guarantee s6 will stop, or that a previous policy is gone.
 set -eu
-(umask 027; /usr/bin/python3 -IS /usr/local/lib/hermes-ingress/preview.py)
+mode=$(umask 027; /usr/bin/python3 -IS /usr/local/lib/hermes-ingress/preview.py)
+case "$mode" in
+    pending) exec /usr/local/bin/hermes-delegation-pending ;;
+    configured) ;;
+    *) exit 1 ;;
+esac
 # The upstream bootstrap writes gateway_state.json as root. Seed the same
 # first-start intent in 01-webapp-test-start, after setup drops data ownership.
 unset HERMES_GATEWAY_BOOTSTRAP_STATE

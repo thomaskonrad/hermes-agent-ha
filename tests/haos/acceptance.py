@@ -17,9 +17,10 @@ from jobs import result as job_result
 
 PRIMARY = 'http://localhost:18123'
 LATE = 'http://ha-late.test:18123'
-STORE = 'https://github.com/thomaskonrad/hermes-agent-ha#verify-haos-ingress'
+STORE = 'https://github.com/thomaskonrad/hermes-agent-ha#verify-haos-delegation-stage'
 CANARY = 'haos_ingress_canary'
-PREVIEW = 'hermes_agent_webapp_test'
+PREVIEW = 'hermes_delegation_verify'
+VERSION = '1.0.1-verify.1'
 stage = 'preflight'
 
 
@@ -127,7 +128,7 @@ def background_install(api, slug):
             # Completed jobs can disappear. A failed GET is not an install refusal.
             print('JOB: job lookup unavailable; verifying installed state')
             verify = api(f'/store/addons/{slug}/info')
-            if verify['installed'] and verify['version'] == '1.0.1-beta.1':
+            if verify['installed'] and verify['version'] == VERSION:
                 print('JOB: exact installed version confirmed after job lookup')
                 return
             print('JOB: preview not installed after job lookup')
@@ -170,18 +171,6 @@ def build_diagnostic(page):
             print('SUPERVISOR:', label)
 
 
-def start_diagnostic(page, slug):
-    # Normal authenticated admin log view; no log bytes leave the browser.
-    matched = page.evaluate("""async slug => {
-      const hass = document.querySelector('home-assistant')?.hass;
-      if (!hass) return false;
-      const r = await hass.fetchWithAuth('/api/hassio/addons/' + slug + '/logs');
-      return r.ok && (await r.text()).includes('Webapp test not started: check test_origin and owner_password in app options.');
-    }""", slug)
-    if matched:
-        print('APP: packaged first-start option check rejected shipped defaults')
-
-
 def install(api, slug):
     label = 'preview' if slug.endswith('_' + PREVIEW) else 'canary'
     checkpoint(label + ' Supervisor install')
@@ -193,8 +182,8 @@ def install(api, slug):
     info = api(f'/addons/{slug}/info')
     assert info['slug'] == slug and info['ingress'] and info['protected']
     if label == 'preview':
-        assert info['version'] == '1.0.1-beta.1'
-        print('PASS: Supervisor installed webapp-test 1.0.1-beta.1')
+        assert info['version'] == VERSION
+        print('PASS: Supervisor installed isolated verification build')
     checkpoint(label + ' enable sidebar')
     # This is HA's ordinary Show in sidebar switch, not an app setting.
     api(f'/addons/{slug}/options', 'post', {'ingress_panel': True})
@@ -240,19 +229,30 @@ def marker(page, slug):
     return False, clicked
 
 
-def preview(page, slug):
-    sidebar(page, slug)
-    for _ in range(40):
+def locked_panel(page, slug):
+    assert sidebar(page, slug), 'must use sidebar'
+    until = time.monotonic() + 50
+    while time.monotonic() < until:
         for frame in page.frames:
             if not urlsplit(frame.url).path.startswith('/api/hassio_ingress/'):
                 continue
-            if frame.locator('input[type=password]:visible').count():
-                return 'second sign-in shown'
-            if (frame.locator('textarea:visible,[contenteditable=true]:visible').count()
-                    and frame.evaluate("window.__HERMES_UI_SURFACE__ === 'webapp'")):
-                return 'composer visible'
+            if not frame.locator('#hermes-delegation-pending').is_visible():
+                continue
+            assert not frame.locator('input,textarea,[contenteditable=true]').count()
+            # Use the browser's real cookie jar and iframe URL, not a constructed HA session.
+            # Check our denial marker too: a refusal by some other hop is not this test.
+            prefix = frame.url.partition('?')[0]
+            assert prefix.endswith('/')
+            for path, method in [('api/auth/me', 'GET'), ('webapp/launch', 'GET'),
+                                 ('api/webapp/socket-ticket?socket=gateway', 'POST'), ('api/ws', 'GET')]:
+                res = page.request.fetch(prefix + path, method=method, max_redirects=0)
+                assert res.status == 403 and res.headers.get('x-hermes-state') == 'delegation-pending'
+                assert 'set-cookie' not in res.headers
+                res.dispose()
+            print('PASS: HA-authorized locked panel; identity, launch, ticket and WS path denied; no Hermes cookie')
+            return
         page.wait_for_timeout(500)
-    return 'no embedded chat composer'
+    raise AssertionError('locked status not visible')
 
 
 def main():
@@ -271,8 +271,8 @@ def main():
         apps = api('/store')['addons']
         canary, app = [next(a['slug'] for a in apps if a['slug'].endswith('_' + name)) for name in (CANARY, PREVIEW)]
         listing = api(f'/store/addons/{app}/info')
-        assert listing.get('version_latest') == '1.0.1-beta.1' or listing.get('version') == '1.0.1-beta.1'
-        print('PASS: Supervisor store offers webapp-test 1.0.1-beta.1')
+        assert listing.get('version_latest') == VERSION or listing.get('version') == VERSION
+        print('PASS: Supervisor store offers the isolated verification build')
         checkpoint('canary install and start')
         install(api, canary)
         checkpoint('canary Supervisor start')
@@ -292,50 +292,44 @@ def main():
             print('PASS: authenticated canary sidebar on two distinct origins')
         else:
             print('FAIL: canary sidebar baseline incomplete')
-        checkpoint('actual unchanged preview install')
-        failure = None
+        checkpoint('candidate install')
         try:
             install(api, app)
-            checkpoint('actual unchanged preview start with shipped defaults')
-            info = api(f'/addons/{app}/info')
-            assert info['options'] == {'owner_password': '', 'test_origin': ''}
-            api(f'/addons/{app}/start', 'post')
-        except LookupError:
+        except (ApiError, LookupError):
             build_diagnostic(first)
-            failure = 'preview install not verified after job lookup'
-        except ApiError:
-            if stage == 'preview Supervisor install':
-                build_diagnostic(first)
-            failure = stage + ' API error'
-        else:
+            raise
+        checkpoint('candidate start with untouched defaults')
+        info = api(f'/addons/{app}/info')
+        assert info['options'] == {'owner_password': '', 'test_origin': ''}
+        try:
+            api(f'/addons/{app}/start', 'post')
             time.sleep(8)
-            state = api(f'/addons/{app}/info')['state']
-            if state != 'started':
-                failure = 'preview did not remain started (' + (state if state in ('error','stopped','unknown','startup') else 'other') + ')'
-        if failure:
-            print('FAIL:', failure)
-            if stage == 'actual unchanged preview start with shipped defaults':
-                start_diagnostic(first, app)
+            assert api(f'/addons/{app}/info')['state'] == 'started'
+        except (ApiError, AssertionError):
+            # Classify only fixed bootstrap failures inside the already-authenticated browser.
+            codes = first.evaluate("""async slug => {
+              const r = await document.querySelector('home-assistant').hass.fetchWithAuth('/api/hassio/addons/' + slug + '/logs');
+              const text = r.ok ? await r.text() : '';
+              return ['Webapp test not started:', '[ingress-access] refused:', '[emerg]', 'Permission denied'].map(x => text.includes(x));
+            }""", app)
+            for label, present in zip(('options', 'supervisor-source', 'nginx', 'permission'), codes):
+                if present:
+                    print('BOOT:', label)
+            raise
+        checkpoint('primary HA admin opens candidate')
+        locked_panel(first, app)
         checkpoint('introduce second local hostname after start attempt')
         subprocess.run(['sudo', 'tee', '-a', '/etc/hosts'], input='\n127.0.0.1 ha-late.test\n', text=True,
                        stdout=subprocess.DEVNULL, check=True)
         assert socket.gethostbyname('ha-late.test') == '127.0.0.1'
         second = login(browser, LATE, password)
         late_marker = marker(second, canary)
-        if failure:
-            # Still exercise the sidebar if Supervisor installed and exposed it.
-            if first.locator(f'#sidebar-panel-{app}').count():
-                for name, page in [('primary', first), ('late', second)]:
-                    checkpoint(name + ' HA admin opens preview')
-                    print(name, preview(page, app))
-            return 1
-        results = []
-        for name, page in [('primary', first), ('late', second)]:
-            checkpoint(name + ' HA admin opens preview')
-            result = preview(page, app)
-            print(name, result)
-            results.append(result)
-        return int(not baseline or not all(late_marker) or results != ['composer visible', 'composer visible'])
+        checkpoint('late HA admin opens the same running candidate')
+        locked_panel(second, app)
+        info = api(f'/addons/{app}/info')
+        assert info['state'] == 'started' and info['options'] == {'owner_password': '', 'test_origin': ''}
+        print('BOUNDARY: no origin-bound delegation, no native session, no dashboard or chat')
+        return int(not baseline or not all(late_marker))
 
 
 if __name__ == '__main__':

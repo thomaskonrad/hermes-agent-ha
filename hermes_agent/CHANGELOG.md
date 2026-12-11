@@ -1,4 +1,8 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.0.1-verify.1
+
+Verification only: with both settings empty the sidebar can show a locked status without starting Hermes or issuing an owner credential. This does not enable chat.
+
 ## 1.0.1-beta.1
 
 - Updates the test app to Hermes Agent 1.0.1. Continue to sign in as `hermes` at the one Home Assistant address selected in the test app. This update does not change sign-in or address selection.

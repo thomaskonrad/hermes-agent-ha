@@ -112,7 +112,7 @@ def test_preview_beta_matches_pinned_upstream():
     dockerfile = (APP / "Dockerfile").read_text(encoding="utf-8")
     pin = re.search(r"^FROM nousresearch/hermes-agent:v(\d+\.\d+\.\d+)-desktop@", dockerfile, re.M)
     assert pin is not None
-    assert _config()["version"] == pin[1] + "-beta.1" == "1.0.1-beta.1"
+    assert _config()["version"] == pin[1] + "-verify.1" == "1.0.1-verify.1"
 
 
 def test_changelog_has_an_entry_for_the_app_version():

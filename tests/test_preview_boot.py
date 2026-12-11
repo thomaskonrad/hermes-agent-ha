@@ -45,6 +45,19 @@ def test_provisions_one_gated_origin_without_persisting_plaintext(tmp_path):
     assert list(opts.iterdir()) == [opts / 'options.json']
 
 
+def test_empty_pair_revokes_configured_policy_without_minting_a_credential(tmp_path):
+    provision = runpy.run_path(str(PROVISION))['provision']
+    data, policy = tmp_path / 'data', tmp_path / 'policy'
+    data.mkdir()
+    policy.mkdir()
+    write_options(data, dict(test_origin='https://ha.example.org', owner_password=secrets.token_urlsafe(32)))
+    provision(data, policy)
+    write_options(data, dict(test_origin='', owner_password=''))
+    assert provision(data, policy) == 'pending'
+    assert not list(policy.iterdir())
+    assert list(data.iterdir()) == [data / 'options.json']
+
+
 def test_refuse_mutable_or_linked_options(tmp_path):
     opts = tmp_path / 'options.json'
     data = tmp_path / 'untrusted'
@@ -104,6 +117,24 @@ def test_image_provisions_before_stock_s6_and_enables_only_preview():
     assert '/etc/nginx/nginx.conf' not in proxy
     assert not (ROOTFS / 'etc/cont-init.d/50-hermes-app-options').exists()
     assert 's6-setuidgid hermes' in (ROOTFS / 'etc/cont-init.d/01-webapp-test-start').read_text()
+
+
+def test_pending_entrypoint_never_dispatches_hermes(tmp_path):
+    data, policy = tmp_path / 'data', tmp_path / 'policy'
+    data.mkdir()
+    policy.mkdir()
+    write_options(data, dict(test_origin='', owner_password=''))
+    script = tmp_path / 'preview.py'
+    script.write_text(PROVISION.read_text().replace("Path('/opt/data')", f'Path({str(data)!r})')
+                      .replace("Path('/etc/hermes-webapp/policy')", f'Path({str(policy)!r})'))
+    entry = (ROOTFS / 'usr/local/bin/hermes-webapp-test-entrypoint').read_text()
+    entry = entry.replace('/usr/local/lib/hermes-ingress/preview.py', str(script))
+    entry = entry.replace('/usr/local/bin/hermes-delegation-pending', '/usr/bin/true')
+    entry = entry.replace('/opt/hermes/docker/entrypoint-dispatch.sh', '/usr/bin/touch')
+    started = tmp_path / 'dispatcher-ran'
+    result = subprocess.run(['sh', '-c', entry, 'entrypoint', str(started)], capture_output=True)
+    assert result.returncode == 0
+    assert not started.exists()
 
 
 def test_bad_restart_never_reaches_dispatcher(tmp_path):
