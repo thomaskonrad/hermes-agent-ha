@@ -10,7 +10,7 @@ import time
 from urllib.parse import urlsplit
 
 import requests
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as BrowserTimeout, sync_playwright
 from websockets.sync.client import connect
 
 PRIMARY = 'http://localhost:18123'
@@ -50,6 +50,12 @@ def onboard(password):
 
 def login(browser, origin, password):
     page = browser.new_page(viewport={'width': 1440, 'height': 1000})
+    def record(response):
+        if response.request.resource_type == 'document' and urlsplit(response.url).path.startswith('/api/hassio_ingress/'):
+            labels = {200: 'UI: ingress-document-ok', 401: 'UI: ingress-unauthorized', 403: 'UI: ingress-forbidden',
+                      404: 'UI: ingress-not-found', 502: 'UI: ingress-bad-gateway'}
+            print(labels.get(response.status, 'UI: ingress-document-other'))
+    page.on('response', record)
     page.goto(origin)
     user = page.locator('ha-auth-flow input:not([type=password]):not([type=checkbox]):visible').first
     user.wait_for(timeout=60000)
@@ -121,15 +127,41 @@ def install(api, slug):
 
 
 def sidebar(page, slug):
-    page.locator(f'#sidebar-panel-{slug}').first.click(timeout=45000)
-    page.wait_for_function('slug => location.pathname.split("/")[1] === slug', arg=slug)
+    # A newly registered panel may not be in an already-open frontend's panel list.
+    origin = urlsplit(page.url)
+    base = f'{origin.scheme}://{origin.netloc}'
+    assert base in (PRIMARY, LATE, 'http://127.0.0.1:18123')
+    page.goto(base + '/', wait_until='domcontentloaded')
+    page.wait_for_function("document.querySelector('home-assistant')?.hass?.user?.is_admin === true", timeout=60000)
+    registered = page.evaluate("slug => !!document.querySelector('home-assistant').hass.panels?.[slug]", slug)
+    print('UI: panel-registered' if registered else 'UI: panel-not-yet-registered')
+    control = page.locator(f'#sidebar-panel-{slug}, a[href="/{slug}"]').first
+    try:
+        control.click(timeout=20000)
+        page.wait_for_function('slug => location.pathname.split("/")[1] === slug', arg=slug)
+        print('UI: sidebar-click')
+        return True
+    except BrowserTimeout:
+        print('UI: sidebar-click-unavailable')
+        # Diagnostic only, still the ordinary HA route and HA-authenticated iframe.
+        # Never construct an ingress URL or manufacture an ingress session.
+        page.goto(base + '/' + slug, wait_until='domcontentloaded')
+        return False
 
 
 def marker(page, slug):
-    sidebar(page, slug)
-    page.frame_locator('iframe').locator('#haos-canary').wait_for(timeout=45000)
-    assert any(urlsplit(f.url).path.startswith('/api/hassio_ingress/') for f in page.frames)
-    print('PASS: actual sidebar and authenticated ingress iframe rendered canary')
+    clicked = sidebar(page, slug)
+    until = time.monotonic() + 50
+    while time.monotonic() < until:
+        for frame in page.frames:
+            if urlsplit(frame.url).path.startswith('/api/hassio_ingress/'):
+                if frame.locator('#haos-canary').count():
+                    print('PASS: authenticated ingress iframe rendered canary')
+                    return True, clicked
+        page.wait_for_timeout(500)
+    print('UI: canary-frame-without-marker' if any(urlsplit(f.url).path.startswith('/api/hassio_ingress/')
+          for f in page.frames) else 'UI: canary-frame-absent')
+    return False, clicked
 
 
 def preview(page, slug):
@@ -170,11 +202,17 @@ def main():
         checkpoint('canary Supervisor start')
         api(f'/addons/{canary}/start', 'post')
         checkpoint('primary canary sidebar')
-        marker(first, canary)
+        primary_marker = marker(first, canary)
         checkpoint('second canary baseline on separate HA origin')
         alternate = login(browser, 'http://127.0.0.1:18123', password)
-        marker(alternate, canary)
-        print('PASS: authenticated canary sidebar on two distinct origins')
+        alt_marker = marker(alternate, canary)
+        if primary_marker[0] and alt_marker[0]:
+            print('PASS: authenticated canary iframe on two distinct origins')
+        baseline = all(primary_marker + alt_marker)
+        if baseline:
+            print('PASS: authenticated canary sidebar on two distinct origins')
+        else:
+            print('FAIL: canary sidebar baseline incomplete')
         checkpoint('actual unchanged preview install')
         failure = None
         try:
@@ -197,7 +235,7 @@ def main():
                        stdout=subprocess.DEVNULL, check=True)
         assert socket.gethostbyname('ha-late.test') == '127.0.0.1'
         second = login(browser, LATE, password)
-        marker(second, canary)
+        late_marker = marker(second, canary)
         if failure:
             # Still exercise the sidebar if Supervisor installed and exposed it.
             if first.locator(f'#sidebar-panel-{app}').count():
@@ -211,7 +249,7 @@ def main():
             result = preview(page, app)
             print(name, result)
             results.append(result)
-        return int(results != ['composer visible', 'composer visible'])
+        return int(not baseline or not all(late_marker) or results != ['composer visible', 'composer visible'])
 
 
 if __name__ == '__main__':
