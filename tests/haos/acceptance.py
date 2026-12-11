@@ -121,7 +121,17 @@ def background_install(api, slug):
     deadline = time.monotonic() + 32 * 60
     disk_size = os.stat('disk.qcow2').st_blocks
     while time.monotonic() < deadline:
-        info = api(f'/jobs/{job_id}')
+        try:
+            info = api(f'/jobs/{job_id}')
+        except ApiError:
+            # Completed jobs can disappear. A failed GET is not an install refusal.
+            print('JOB: job lookup unavailable; verifying installed state')
+            verify = api(f'/store/addons/{slug}/info')
+            if verify['installed'] and verify['version'] == '1.0.1-beta.1':
+                print('JOB: exact installed version confirmed after job lookup')
+                return
+            print('JOB: preview not installed after job lookup')
+            raise LookupError from None
         outcome = job_result(info)
         if outcome == 'completed':
             print('JOB: Supervisor completed background install')
@@ -138,6 +148,26 @@ def background_install(api, slug):
         time.sleep(30)
     print('BLOCK: Supervisor install still running at deadline')
     raise TimeoutError
+
+
+def build_diagnostic(page):
+    # Normal admin log view, reduced inside Chromium; never expose text or URLs.
+    codes = page.evaluate("""async () => {
+      const hass = document.querySelector('home-assistant')?.hass;
+      if (!hass) return [];
+      const r = await hass.fetchWithAuth('/api/hassio/supervisor/logs');
+      if (!r.ok) return [];
+      const text = (await r.text()).toLowerCase();
+      return ['no space left on device','error building','failed to build','failed to solve','unauthorized',
+              'too many requests','temporary failure resolving','i/o timeout','unexpected eof',
+              'out of memory','exit code: 100','job does not exist','successfully built'].map(v => text.includes(v));
+    }""")
+    labels = ('storage-full', 'build-error', 'builder-failed', 'build-solve-failed', 'authorization-error',
+              'registry-rate-limit', 'dns-failure', 'network-timeout', 'unexpected-eof', 'out-of-memory',
+              'package-command-error', 'job-expired', 'build-success-marker')
+    for label, present in zip(labels, codes):
+        if present:
+            print('SUPERVISOR:', label)
 
 
 def start_diagnostic(page, slug):
@@ -270,8 +300,13 @@ def main():
             info = api(f'/addons/{app}/info')
             assert info['options'] == {'owner_password': '', 'test_origin': ''}
             api(f'/addons/{app}/start', 'post')
+        except LookupError:
+            build_diagnostic(first)
+            failure = 'preview install not verified after job lookup'
         except ApiError:
-            failure = stage + ' refused by Supervisor'
+            if stage == 'preview Supervisor install':
+                build_diagnostic(first)
+            failure = stage + ' API error'
         else:
             time.sleep(8)
             state = api(f'/addons/{app}/info')['state']
