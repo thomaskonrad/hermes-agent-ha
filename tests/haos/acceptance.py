@@ -82,6 +82,9 @@ def install(page, slug):
     supervisor(page, f'/addons/{slug}/install', 'post')
     info = supervisor(page, f'/addons/{slug}/info')
     assert info['slug'] == slug and info['ingress'] and info['protected']
+    if slug.endswith('_' + PREVIEW):
+        assert info['version'] == '1.0.1-beta.1'
+        print('PASS: Supervisor installed webapp-test 1.0.1-beta.1')
     # This is HA's ordinary Show in sidebar switch, not an app setting.
     supervisor(page, f'/addons/{slug}/options', 'post', {'ingress_panel': True})
     assert supervisor(page, f'/addons/{slug}/info')['ingress_panel']

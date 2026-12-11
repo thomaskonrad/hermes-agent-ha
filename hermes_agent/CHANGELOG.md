@@ -1,4 +1,9 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.0.1-beta.1
+
+- Updates the test app to Hermes Agent 1.0.1. Continue to sign in as `hermes` at the one Home Assistant address selected in the test app. This update does not change sign-in or address selection.
+- The Wi-Fi 403 and a clipped chat composer have not been verified as fixed on a phone.
+
 ## 1.0.0-beta.2
 
 - Sign in to the test Webapp as `hermes` instead of `owner`. The account still has owner access, and your configured test password stays the same.
@@ -7,6 +12,10 @@
 ## 1.0.0-beta.1
 
 - Separate, source-built Webapp test app with its own data, a manually selected HA address and an independent `owner` login. No upgrade or migration of the stable app.
+
+## 1.0.1
+
+- Runs Hermes Agent 1.0.1 (was 1.0.0).
 
 ## 1.0.0
 

@@ -1,5 +1,5 @@
 # Side-by-side Webapp experiment only. Keep the upstream code and supervision tree.
-FROM nousresearch/hermes-agent:v1.0.0-desktop@sha256:abc668a013934b679b1306f955ea3f069920a34d419b5252244bc07e8aba6b98
+FROM nousresearch/hermes-agent:v1.0.1-desktop@sha256:6744ddda9e8feb07ec6306b0ed74eb676c04a159b5a897cb822c5c3f430e1944
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends nginx libnginx-mod-http-js \
