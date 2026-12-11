@@ -22,7 +22,7 @@ jobs:
           sudo apt-get -qq update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install -q playwright==1.65.3 requests
+          "$RUNNER_TEMP/venv/bin/pip" install -q playwright==1.65.3 requests websockets==17.4
           command -v google-chrome
       - name: Boot verified official HAOS and exercise real Supervisor ingress
         run: bash tests/haos/run.sh

@@ -1,4 +1,5 @@
 """Run only on the disposable VM launched by run.sh; output fixed labels, not logs."""
+import json
 import os
 import secrets
 import shutil
@@ -10,6 +11,7 @@ from urllib.parse import urlsplit
 
 import requests
 from playwright.sync_api import sync_playwright
+from websockets.sync.client import connect
 
 PRIMARY = 'http://localhost:18123'
 LATE = 'http://ha-late.test:18123'
@@ -43,6 +45,7 @@ def onboard(password):
     post('/api/onboarding/analytics', json={})
     post('/api/onboarding/integration', json={'client_id': client_id, 'redirect_uri': PRIMARY + '/?auth_callback=1'})
     print('PASS: ephemeral HA owner created through fresh onboarding')
+    return token
 
 
 def login(browser, origin, password):
@@ -64,35 +67,61 @@ class ApiError(Exception):
     pass
 
 
-def supervisor(page, path, method='get', data=None):
-    msg = {'type': 'supervisor/api', 'endpoint': path, 'method': method, 'timeout': None}
-    if data is not None:
-        msg['data'] = data
-    ok, result = page.evaluate('''async msg => {
-      try { return [true, await document.querySelector('home-assistant').hass.callWS(msg) ?? null]; }
-      catch (e) { return [false, Number.isInteger(e?.status_code) ? e.status_code : 0]; }
-    }''', msg)
-    if not ok:
-        print('Supervisor request failed; numeric status:', result)
-        raise ApiError
-    return result
+class Management:
+    """Use the same Core admin WS API, independent of frontend reloads."""
+
+    def __init__(self, ws, token):
+        self.ws = ws
+        self.seq = 0
+        assert self.receive()['type'] == 'auth_required'
+        self.ws.send(json.dumps({'type': 'auth', 'access_token': token}))
+        assert self.receive()['type'] == 'auth_ok'
+
+    def receive(self):
+        return json.loads(self.ws.recv(timeout=900))
+
+    def __call__(self, path, method='get', data=None):
+        self.seq += 1
+        msg = {'id': self.seq, 'type': 'supervisor/api', 'endpoint': path,
+               'method': method, 'timeout': 850}
+        if data is not None:
+            msg['data'] = data
+        self.ws.send(json.dumps(msg))
+        reply = self.receive()
+        assert reply['type'] == 'result' and reply['id'] == self.seq
+        if not reply['success']:
+            # Never print a server-supplied error or any part of an ingress URL.
+            detail = str(reply.get('error', '')).lower()
+            for marker, label in (('no space left', 'storage-full'), ('not enough free space', 'storage-low'),
+                                  ('timeout', 'request-timeout'), ('timed out', 'request-timeout'),
+                                  ('build', 'build-error'), ('docker', 'container-error'),
+                                  ('unauthorized', 'authorization-error'), ('unhealthy', 'unhealthy-system')):
+                if marker in detail:
+                    print('API:', label)
+                    break
+            raise ApiError
+        return reply['result']
 
 
-def install(page, slug):
-    supervisor(page, f'/addons/{slug}/install', 'post')
-    info = supervisor(page, f'/addons/{slug}/info')
+def install(api, slug):
+    label = 'preview' if slug.endswith('_' + PREVIEW) else 'canary'
+    checkpoint(label + ' Supervisor install')
+    api(f'/addons/{slug}/install', 'post')
+    checkpoint(label + ' installed app info')
+    info = api(f'/addons/{slug}/info')
     assert info['slug'] == slug and info['ingress'] and info['protected']
-    if slug.endswith('_' + PREVIEW):
+    if label == 'preview':
         assert info['version'] == '1.0.1-beta.1'
         print('PASS: Supervisor installed webapp-test 1.0.1-beta.1')
+    checkpoint(label + ' enable sidebar')
     # This is HA's ordinary Show in sidebar switch, not an app setting.
-    supervisor(page, f'/addons/{slug}/options', 'post', {'ingress_panel': True})
-    assert supervisor(page, f'/addons/{slug}/info')['ingress_panel']
+    api(f'/addons/{slug}/options', 'post', {'ingress_panel': True})
+    assert api(f'/addons/{slug}/info')['ingress_panel']
     print('PASS: Supervisor installed app, protection on, sidebar enabled')
 
 
 def sidebar(page, slug):
-    page.locator(f'a[href="/{slug}"]').first.click(timeout=45000)
+    page.locator(f'#sidebar-panel-{slug}').first.click(timeout=45000)
     page.wait_for_function('slug => location.pathname.split("/")[1] === slug', arg=slug)
 
 
@@ -122,33 +151,43 @@ def main():
     assert os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted'
     password = secrets.token_urlsafe(32)
     checkpoint('HA onboarding')
-    onboard(password)
-    with sync_playwright() as pw:
+    token = onboard(password)
+    with connect('ws://127.0.0.1:18123/api/websocket', proxy=None, max_size=8 * 1024**2) as ws, sync_playwright() as pw:
+        api = Management(ws, token)
+        del token
         browser = pw.chromium.launch(executable_path=shutil.which('google-chrome'), args=['--no-proxy-server'])
         checkpoint('primary HA browser login')
         first = login(browser, PRIMARY, password)
         checkpoint('load isolated Supervisor repository')
-        supervisor(first, '/store/repositories', 'post', {'repository': STORE})
-        apps = supervisor(first, '/store')['addons']
+        api('/store/repositories', 'post', {'repository': STORE})
+        apps = api('/store')['addons']
         canary, app = [next(a['slug'] for a in apps if a['slug'].endswith('_' + name)) for name in (CANARY, PREVIEW)]
+        listing = api(f'/store/addons/{app}/info')
+        assert listing.get('version_latest') == '1.0.1-beta.1' or listing.get('version') == '1.0.1-beta.1'
+        print('PASS: Supervisor store offers webapp-test 1.0.1-beta.1')
         checkpoint('canary install and start')
-        install(first, canary)
-        supervisor(first, f'/addons/{canary}/start', 'post')
+        install(api, canary)
+        checkpoint('canary Supervisor start')
+        api(f'/addons/{canary}/start', 'post')
         checkpoint('primary canary sidebar')
         marker(first, canary)
+        checkpoint('second canary baseline on separate HA origin')
+        alternate = login(browser, 'http://127.0.0.1:18123', password)
+        marker(alternate, canary)
+        print('PASS: authenticated canary sidebar on two distinct origins')
         checkpoint('actual unchanged preview install')
         failure = None
         try:
-            install(first, app)
+            install(api, app)
             checkpoint('actual unchanged preview start with shipped defaults')
-            info = supervisor(first, f'/addons/{app}/info')
+            info = api(f'/addons/{app}/info')
             assert info['options'] == {'owner_password': '', 'test_origin': ''}
-            supervisor(first, f'/addons/{app}/start', 'post')
+            api(f'/addons/{app}/start', 'post')
         except ApiError:
             failure = stage + ' refused by Supervisor'
         else:
             time.sleep(8)
-            state = supervisor(first, f'/addons/{app}/info')['state']
+            state = api(f'/addons/{app}/info')['state']
             if state != 'started':
                 failure = 'preview did not remain started (' + (state if state in ('error','stopped','unknown','startup') else 'other') + ')'
         if failure:
@@ -161,7 +200,7 @@ def main():
         marker(second, canary)
         if failure:
             # Still exercise the sidebar if Supervisor installed and exposed it.
-            if first.locator(f'a[href="/{app}"]').count():
+            if first.locator(f'#sidebar-panel-{app}').count():
                 for name, page in [('primary', first), ('late', second)]:
                     checkpoint(name + ' HA admin opens preview')
                     print(name, preview(page, app))
