@@ -10,15 +10,3 @@ configuration:
       Optional. A long-lived access token (Profile → Security → Long-lived
       access tokens). Used only on the first start to connect Hermes to this
       Home Assistant. A dedicated non-admin user is recommended.
-  ha_url:
-    name: Home Assistant URL
-    description: >-
-      Required. Enter the single address you use for Home Assistant, including
-      https:// or http:// and any non-default port. Omit the path and trailing
-      slash. For HTTP use a private LAN IP or a .local name. Restart after saving.
-  owner_password:
-    name: Hermes password
-    description: >-
-      Required. Generate a separate password with at least 16 printable
-      characters, including 8 different characters. Restart after saving.
-      Sign in to Hermes Desktop as hermes.

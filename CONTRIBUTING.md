@@ -28,12 +28,28 @@ docker build --platform linux/arm64 -t hermes-agent-ha:dev-arm64 hermes_agent
 docker build --platform linux/amd64 -t hermes-agent-ha:dev-amd64 hermes_agent
 # 4. Exercise the seeder and Webapp proxy with the image’s dependencies
 sh tests/run-in-image.sh hermes-agent-ha:dev-arm64 linux/arm64
-# 5. On the native Linux Docker host, exercise a configured gateway and refusal cases
+# 5. On the Linux Docker host, exercise the gateway with empty options and refusal cases
 sh tests/webapp-smoke.sh hermes-agent-ha:dev-arm64
 ```
 
 CI runs all of these on every pull request. The `Tests` and `Lint` jobs must
 pass.
+
+### Local sidebar check
+
+For changes to ingress, also test the installed app on a disposable Home
+Assistant OS instance. The smoke test simulates the Supervisor peer and
+cannot verify Home Assistant's session or administrator checks.
+
+1. Start with empty options. Open the sidebar as an administrator and verify
+   that Hermes offers model setup without asking for a second sign-in.
+2. With a test model configured, open the same installation at two addresses
+   in separate browser contexts. Send a message on each, restart the app
+   and send follow-ups after both connections recover.
+3. Check that a new non-admin session cannot open the panel. Check sign-out
+   and idle expiry separately. Home Assistant controls the ingress session.
+4. On a narrow screen, ask for a long reply and check that all composer controls
+   remain reachable. Record real device testing separately from emulation.
 
 ## Pull requests
 

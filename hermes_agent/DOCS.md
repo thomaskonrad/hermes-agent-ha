@@ -1,7 +1,7 @@
 # Hermes Agent
 
-> **Experimental.** Dashboard sign-in and chat were tested on a local Home
-> Assistant OS virtual machine. Back up your Home Assistant before updating.
+> **Experimental.** Sidebar access and chat were tested on a local Home
+> Assistant OS virtual machine. Back up Home Assistant before updating.
 
 Hermes Agent is a self-hosted AI agent. It chats with you, remembers things,
 learns skills, runs scheduled jobs and can use a browser. This app runs it on
@@ -12,7 +12,9 @@ the Hermes dashboard.
 
 You need:
 
-- Home Assistant OS or Supervised, on a 64-bit system (aarch64 or amd64).
+- A 64-bit Home Assistant installation with apps (aarch64 or amd64).
+  Update Home Assistant Core and Supervisor to 2026.11 or later before
+  installing. Earlier versions lack the administrator checks this app uses.
 - About 1.5 GB of free memory and about 4 GB of free disk space for the app.
   These are estimates. More memory helps if you use the browser.
 - A model provider. OpenRouter is the easiest choice: create a key at
@@ -25,27 +27,24 @@ You need:
 2. Open the ⋮ menu (top right) and choose **Repositories**.
 3. Add `https://github.com/thomaskonrad/hermes-agent-ha` and close the dialog.
 4. Open **Hermes Agent** in the store and select **Install**.
-5. Follow the **Dashboard sign-in** steps below. Turn on **Show in sidebar**.
+5. If you want to use the [optional first-start settings](#optional-first-start-settings),
+   enter them now. Turn on **Show in sidebar** and start the app.
 
-## Dashboard sign-in
+## Dashboard access
 
-Follow these steps on first install and when upgrading from 1.0.2 or earlier.
-Update the existing **Hermes Agent** app to keep using its data.
+Sign in to Home Assistant as an administrator and open **Hermes Agent** in
+the sidebar. You can switch between Home Assistant addresses without changing
+settings or restarting Hermes. Use HTTPS when available.
 
-1. Open **Settings → Apps → Hermes Agent → Configuration**. In **Home Assistant URL**,
-   enter the address you use in your browser, including the scheme and any
-   non-default port. For example, enter `https://example.ui.nabu.casa` for a
-   cloud address, or `http://homeassistant.local:8123` on your LAN. Leave off
-   the sidebar path and trailing slash. Use HTTPS where available. Plain HTTP
-   on a private LAN IP or a `.local` name sends your password without encryption.
-2. In **Hermes password**, enter a separate password from your password manager
-   with at least 16 printable characters and at least 8 distinct characters.
-3. Save, then start or restart the app. Open **Hermes Agent** in the sidebar
-   and sign in to Hermes Desktop as **`hermes`** with that password.
+**All Home Assistant administrators have full access to the same Hermes
+workspace.** They can read chats, change settings, run commands and use the
+credentials you give Hermes. Only install this app if you trust every
+administrator with that access.
 
-The app requires both settings to start. One Home Assistant address works at a
-time. Use that same address in the Companion app. To switch addresses or rotate
-the password, change the setting, save and restart. Sign in again after a restart.
+If you are upgrading, update the existing app. Home Assistant may still
+store the old **Home Assistant URL** and **Hermes password** and log warnings
+about them. Hermes ignores both settings. You do not need to run a migration
+command or create a separate Hermes login.
 
 ## Optional first-start settings
 
@@ -85,8 +84,11 @@ For full documentation of Hermes, see the
 
 - The app opens no ports on your network. The panel is reachable only through
   the Home Assistant sidebar.
-- Only Home Assistant's own Supervisor can reach the dashboard. Other apps and
-  devices on your network are refused.
+- Home Assistant controls access. Existing app sessions can remain valid
+  after sign-out or a change to an administrator's permissions. In our test,
+  Home Assistant rejected the session after 15 minutes of inactivity. An
+  open panel can stay connected longer. On shared devices, close the panel
+  and clear the browser's site data after signing out.
 - The app has no administrator access to Home Assistant, to the Supervisor, or
   to Docker.
 - Hermes can run commands inside the app's container, and it can use any
@@ -106,13 +108,17 @@ Check the **Log** tab for the first error. Restart the app once after fixing
 the problem.
 
 **The sidebar says “403 Forbidden.”**
-Check that the Home Assistant address in the browser matches the configured URL,
-including its port. After editing the URL, save and restart the app.
+Check that you are signed in as an administrator and that Home Assistant
+and Supervisor are up to date. Reopen the panel after the app finishes
+starting. If you use a reverse proxy, check that it preserves the address
+and protocol used by your browser and supports WebSockets.
 
 ## Known limitations
 
-- Physical Home Assistant hardware, Home Assistant Cloud, and the Companion
-  app have not been verified for this release.
+- Tests used a local Home Assistant OS virtual machine with Core and Supervisor
+  2026.12.2, a local model simulator, and Chromium and WebKit. Physical hardware,
+  Home Assistant Cloud and the Companion app have not been verified. Phone-sized
+  browser tests do not cover the on-screen keyboard on a real device.
 - Backup and restore are not yet verified.
 - Messaging connectors that need inbound web access (webhooks) do not work
   with this app, because the app opens no ports.

@@ -13,12 +13,12 @@ cleanup() {
 trap cleanup EXIT
 
 if docker run --rm "$image"; then
-    echo "Missing settings should prevent startup" >&2
+    echo "Missing Supervisor options file should prevent startup" >&2
     exit 1
 fi
 docker run --rm -i -v "$volume:/opt/data" --entrypoint sh "$image" \
     -ec 'umask 077; cat > /opt/data/options.json' <<'JSON'
-{"ha_url":"https://ha.example.invalid","owner_password":"FAKE-TEST-Owner-012345"}
+{}
 JSON
 cid=$(docker run -d --network "$network" -v "$volume:/opt/data" "$image")
 timeout 120 docker wait "$cid" >/dev/null
@@ -29,15 +29,39 @@ cid=''
 gateway=$(docker network inspect "$network" --format '{{(index .IPAM.Config 0).Gateway}}')
 cid=$(docker run -d --network "$network" --add-host "supervisor:$gateway" -v "$volume:/opt/data" "$image")
 ip=$(docker inspect "$cid" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
-url="http://$ip:8099/api/auth/me"
+url="http://$ip:8099"
 status() {
-    curl --noproxy '*' -s --max-time 3 -o /dev/null -w '%{http_code}' \
-        -H "Host: $1" -H 'X-Ingress-Path: /api/hassio_ingress/disposable-test' "$url"
+    curl -q --noproxy '*' -s --max-time 5 -o /dev/null -w '%{http_code}' \
+        -H "Host: $1" -H "X-Forwarded-Proto: $2" -H "X-Remote-User-Groups: $3" \
+        -H 'X-Ingress-Path: /api/hassio_ingress/disposable-test' "$url/api/auth/me"
 }
 for _ in $(seq 1 90); do
-    if [ "$(status ha.example.invalid || true)" = 401 ]; then break; fi
+    if [ "$(status ha.example.invalid https system-admin || true)" = 200 ]; then break; fi
+    if [ "$(docker inspect -f '{{.State.Running}}' "$cid")" != true ]; then
+        echo "App exited before the gateway was ready" >&2
+        exit 1
+    fi
     sleep 2
 done
-test "$(status ha.example.invalid)" = 401
-test "$(status other.example.invalid)" = 403
-docker exec "$cid" sh -ec 'curl -q -fsS http://127.0.0.1:9120/api/health | grep -Eq "\"auth_required\":[[:space:]]*true"; ! curl -q -fsS http://127.0.0.1:9119/api/status'
+test "$(status ha.example.invalid https system-admin)" = 200
+test "$(status homeassistant.local:8123 http system-admin)" = 200
+test "$(status 192.168.1.5:8123 http system-admin)" = 200
+test "$(status ha.example.invalid https system-users)" = 403
+test "$(status ha.example.invalid https '')" = 403
+ticket() {
+    curl -q --noproxy '*' -s --max-time 5 -o /dev/null -w '%{http_code}' -X POST \
+        -H 'Host: homeassistant.local:8123' -H 'X-Forwarded-Proto: http' \
+        -H 'X-Remote-User-Groups: system-admin' -H "Origin: $1" \
+        -H 'X-Ingress-Path: /api/hassio_ingress/disposable-test' "$url/api/webapp/socket-ticket?socket=gateway"
+}
+test "$(ticket http://homeassistant.local:8123)" = 200
+test "$(ticket http://other.local:8123)" = 403
+test "$(ticket '')" = 403
+docker exec "$cid" sh -ec '
+    test "$(curl -q -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9120/api/auth/me)" = 401
+    test "$(curl -q -s -o /dev/null -w "%{http_code}" -H "Host: homeassistant.local:8123" \
+        -H "X-Forwarded-Proto: http" -H "X-Remote-User-Groups: system-admin" \
+        -H "X-Ingress-Path: /api/hassio_ingress/disposable-test" http://127.0.0.1:8099/)" = 403
+    curl -q -fsS http://127.0.0.1:9120/api/health | grep -Eq "\"auth_required\":[[:space:]]*true"
+    ! curl -q -fsS http://127.0.0.1:9119/api/status
+'

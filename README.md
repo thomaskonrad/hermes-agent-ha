@@ -4,8 +4,9 @@ Run [Hermes Agent](https://github.com/NousResearch/hermes-agent), a self-hosted
 AI agent, on your Home Assistant. It adds **Hermes Agent** to your sidebar.
 
 > **Experimental.** The sidebar has been tested on a local Home Assistant OS
-> virtual machine. Set the Home Assistant URL and a Hermes password after
-> upgrading. See [Dashboard sign-in](hermes_agent/DOCS.md#dashboard-sign-in).
+> virtual machine. [Dashboard access](hermes_agent/DOCS.md#dashboard-access)
+> uses your Home Assistant administrator session. All administrators share
+> one Hermes workspace.
 
 ## Install
 
