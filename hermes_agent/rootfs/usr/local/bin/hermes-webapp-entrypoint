@@ -1,0 +1,6 @@
+#!/bin/sh
+# Validate before starting PID 1's supervision tree: a failed cont-init hook
+# alone does not guarantee s6 will stop, or that a previous policy is gone.
+set -eu
+(umask 027; /usr/bin/python3 -IS /usr/local/lib/hermes-ingress/webapp.py)
+exec /opt/hermes/docker/entrypoint-dispatch.sh "$@"

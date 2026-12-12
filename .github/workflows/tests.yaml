@@ -75,19 +75,5 @@ jobs:
       - name: Seeder tests against the image's own python-dotenv
         run: sh tests/run-in-image.sh "hermes-agent-ha:ci-${{ matrix.arch }}" "${{ matrix.platform }}"
 
-      - name: Container boot smoke test (fail-closed without a supervisor address)
-        run: |
-          set -e
-          cid=$(docker run -d --platform "${{ matrix.platform }}" "hermes-agent-ha:ci-${{ matrix.arch }}")
-          # Wait until BOTH boot lines are logged, then assert. The seeder line
-          # is written after the fail-closed line, so breaking on the first
-          # marker alone can check for the second one too early.
-          for _ in $(seq 1 60); do
-            logs=$(docker logs "$cid" 2>&1 || true)
-            if grep -q 'FAIL-CLOSED: no valid Supervisor address' <<<"$logs" && grep -q 'hermes-app-seed' <<<"$logs"; then break; fi
-            sleep 2
-          done
-          logs=$(docker logs "$cid" 2>&1 || true)
-          grep -q 'FAIL-CLOSED: no valid Supervisor address' <<<"$logs"
-          grep -q 'hermes-app-seed' <<<"$logs"
-          docker rm -f "$cid" >/dev/null
+      - name: Verify configured Webapp boot and fail-closed ingress
+        run: sh tests/webapp-smoke.sh "hermes-agent-ha:ci-${{ matrix.arch }}"

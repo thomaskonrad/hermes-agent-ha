@@ -14,9 +14,10 @@ set -eu
 IMAGE="${1:?usage: run-in-image.sh <image-tag> [platform]}"
 PLATFORM="${2:-}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-STAGE="$HOME/hermes-ha-testrun"
+STAGE=$(mktemp -d "$HOME/hermes-ha-tests.XXXXXXXX")
+trap 'rm -rf "$STAGE"' EXIT
 
-rm -rf "$STAGE" && mkdir -p "$STAGE/wheels"
+mkdir -p "$STAGE/wheels"
 cp -R "$REPO/tests" "$REPO/hermes_agent" "$REPO/repository.yaml" "$STAGE/"
 python3 -m pip download -q --only-binary=:all: -d "$STAGE/wheels" "pytest==8.4.2"
 
@@ -25,7 +26,7 @@ set -e
 cd /w
 mkdir -p /tmp/pt
 /opt/hermes/.venv/bin/python -c "import zipfile,glob; [zipfile.ZipFile(w).extractall('/tmp/pt') for w in glob.glob('/w/wheels/*.whl')]"
-PYTHONPATH=/tmp/pt:/w /opt/hermes/.venv/bin/python -m pytest tests/test_options_seed.py -q -p no:cacheprovider
+PYTHONPATH=/tmp/pt:/w /opt/hermes/.venv/bin/python -m pytest tests/test_options_seed.py tests/test_webapp_boot.py tests/test_webapp_proxy.py -q -p no:cacheprovider
 EOF
 
 if [ -n "$PLATFORM" ]; then

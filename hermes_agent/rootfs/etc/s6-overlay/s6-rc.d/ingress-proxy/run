@@ -12,4 +12,4 @@ if [ ! -s "$ACCESS" ] || ! grep -q '^deny all;$' "$ACCESS"; then
     exit 1
 fi
 
-exec nginx -g 'daemon off;' -c /etc/nginx/nginx.conf
+exec nginx -g 'load_module /usr/lib/nginx/modules/ngx_http_js_module.so; daemon off;' -c /etc/hermes-webapp/nginx.conf

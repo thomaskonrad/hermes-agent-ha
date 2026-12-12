@@ -26,8 +26,10 @@ docker run --rm -v "$PWD:/github/workspace" -w /github/workspace \
 # 3. Build the image for both architectures
 docker build --platform linux/arm64 -t hermes-agent-ha:dev-arm64 hermes_agent
 docker build --platform linux/amd64 -t hermes-agent-ha:dev-amd64 hermes_agent
-# 4. Seeder tests, run inside the image so they use its real python-dotenv
+# 4. Exercise the seeder and Webapp proxy with the image’s dependencies
 sh tests/run-in-image.sh hermes-agent-ha:dev-arm64 linux/arm64
+# 5. On the native Linux Docker host, exercise a configured gateway and refusal cases
+sh tests/webapp-smoke.sh hermes-agent-ha:dev-arm64
 ```
 
 CI runs all of these on every pull request. The `Tests` and `Lint` jobs must

@@ -1,8 +1,7 @@
 # Hermes Agent
 
-> **Experimental.** This version has not been tested on a real Home Assistant
-> installation yet. Expect rough edges, and back up your Home Assistant before
-> you install.
+> **Experimental.** Dashboard sign-in and chat were tested on a local Home
+> Assistant OS virtual machine. Back up your Home Assistant before updating.
 
 Hermes Agent is a self-hosted AI agent. It chats with you, remembers things,
 learns skills, runs scheduled jobs and can use a browser. This app runs it on
@@ -26,19 +25,34 @@ You need:
 2. Open the ⋮ menu (top right) and choose **Repositories**.
 3. Add `https://github.com/thomaskonrad/hermes-agent-ha` and close the dialog.
 4. Open **Hermes Agent** in the store and select **Install**.
-5. Before you start it, set the options (see below). This is optional.
-6. Select **Start**. The first start takes a minute or two, especially on a
-   Raspberry Pi. The panel is ready when it loads.
-7. Open **Hermes Agent** from the sidebar.
+5. Follow the **Dashboard sign-in** steps below. Turn on **Show in sidebar**.
 
-## Options
+## Dashboard sign-in
 
-There are two options. Both are read **only on the first start**.
+Follow these steps on first install and when upgrading from 1.0.2 or earlier.
+Update the existing **Hermes Agent** app to keep using its data.
+
+1. Open **Settings → Apps → Hermes Agent → Configuration**. In **Home Assistant URL**,
+   enter the address you use in your browser, including the scheme and any
+   non-default port. For example, enter `https://example.ui.nabu.casa` for a
+   cloud address, or `http://homeassistant.local:8123` on your LAN. Leave off
+   the sidebar path and trailing slash. Use HTTPS where available. Plain HTTP
+   on a private LAN IP or a `.local` name sends your password without encryption.
+2. In **Hermes password**, enter a separate password from your password manager
+   with at least 16 printable characters and at least 8 distinct characters.
+3. Save, then start or restart the app. Open **Hermes Agent** in the sidebar
+   and sign in to Hermes Desktop as **`hermes`** with that password.
+
+The app requires both settings to start. One Home Assistant address works at a
+time. Use that same address in the Companion app. To switch addresses or rotate
+the password, change the setting, save and restart. Sign in again after a restart.
+
+## Optional first-start settings
 
 | Option | What to enter |
 |---|---|
-| **OpenRouter API key** | Your OpenRouter key. Leave it empty to choose a provider in the dashboard instead. |
-| **Home Assistant token** | A long-lived access token from Home Assistant. Lets Hermes control your devices. Use a dedicated user that is not an administrator. |
+| **OpenRouter API key** | Your OpenRouter key. Leave it empty to choose a provider in Hermes instead. |
+| **Home Assistant token** | A long-lived access token from Home Assistant. Lets Hermes control your devices. Use a dedicated user with limited permissions. |
 
 To create a Home Assistant token, go to your user profile → **Security** →
 **Long-lived access tokens**, then create one.
@@ -49,14 +63,7 @@ does not remove keys that Hermes already saved.
 
 ## Using Hermes
 
-Everything else is configured inside Hermes itself, in the dashboard:
-
-- **Model and provider:** Settings, then Model. You can also use the Chat tab.
-- **Messaging (Telegram, Discord, and others):** Messaging. Restart the gateway
-  from the Chat tab after you change it.
-- **Scheduled jobs:** the cron section of the dashboard.
-- **Browser:** the Screen pane lets you take over the browser to log in to
-  websites yourself. The agent then uses the same session.
+Use Hermes Desktop in the sidebar to chat and manage your Hermes settings.
 
 For full documentation of Hermes, see the
 [Hermes documentation](https://hermes-agent.nousresearch.com/docs).
@@ -98,12 +105,14 @@ address could not be determined. Include that message when you report the issue.
 Check the **Log** tab for the first error. Restart the app once after fixing
 the problem.
 
-**I changed an option and nothing happened.**
-That is expected after the first start. Change the setting inside Hermes.
+**The sidebar says “403 Forbidden.”**
+Check that the Home Assistant address in the browser matches the configured URL,
+including its port. After editing the URL, save and restart the app.
 
 ## Known limitations
 
-- Experimental: not yet verified on real Home Assistant installations.
+- Physical Home Assistant hardware, Home Assistant Cloud, and the Companion
+  app have not been verified for this release.
 - Backup and restore are not yet verified.
 - Messaging connectors that need inbound web access (webhooks) do not work
   with this app, because the app opens no ports.

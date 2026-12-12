@@ -1,4 +1,11 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.0.2.1
+
+- The sidebar opens Hermes Desktop. After updating, set **Home Assistant URL**
+  and **Hermes password** in the app configuration, save and start the app.
+  Sign in as `hermes`. Use the same Home Assistant address each time.
+- Existing Hermes data stays in the same app. The bundled Hermes version is 1.0.2.
+
 ## 1.0.2
 
 - Runs Hermes Agent 1.0.2 (was 1.0.1).

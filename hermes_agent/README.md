@@ -9,6 +9,7 @@ _Self-hosted AI agent with a dashboard, in your Home Assistant sidebar._
 [amd64-shield]: https://img.shields.io/badge/amd64-yes-green.svg
 
 Run Hermes Agent, a self-hosted AI agent, on your Home Assistant, with its
-dashboard in your sidebar.
+Hermes Desktop dashboard in your sidebar. Set your Home Assistant URL and a
+separate Hermes password in the app configuration, then sign in as `hermes`.
 
 **Experimental.** Read [DOCS.md](DOCS.md) before you install.

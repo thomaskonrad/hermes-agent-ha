@@ -60,10 +60,11 @@ def test_backup_is_cold():
     assert _config()["backup"] == "cold"
 
 
-def test_only_two_bootstrap_options():
+def test_options_for_bootstrap_and_webapp_access():
     cfg = _config()
-    assert set(cfg["options"]) == {"openrouter_api_key", "ha_token"}
-    assert cfg["schema"] == {"openrouter_api_key": "password?", "ha_token": "password?"}
+    assert set(cfg["options"]) == {"openrouter_api_key", "ha_token", "ha_url", "owner_password"}
+    assert cfg["schema"] == {"openrouter_api_key": "password?", "ha_token": "password?",
+                             "ha_url": "str?", "owner_password": "password?"}
 
 
 def test_arch_is_64_bit_only():
@@ -76,7 +77,7 @@ def test_watchdog_key_is_removed_and_healthcheck_owns_liveness():
     assert "watchdog" not in _config()
     dockerfile = (APP / "Dockerfile").read_text(encoding="utf-8")
     assert "HEALTHCHECK" in dockerfile
-    assert "http://127.0.0.1:9119/api/status" in dockerfile
+    assert "http://127.0.0.1:9120/api/health" in dockerfile
 
 
 def test_translations_cover_every_option():
