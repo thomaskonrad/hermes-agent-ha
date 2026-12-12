@@ -1,4 +1,8 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.0.2
+
+- Runs Hermes Agent 1.0.2 (was 1.0.1).
+
 ## 1.0.1
 
 - Runs Hermes Agent 1.0.1 (was 1.0.0).
