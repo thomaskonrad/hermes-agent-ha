@@ -18,9 +18,10 @@ metadata for the app store.
 2. **Upstream stays upstream.** The image is built on the pinned upstream
    Hermes image. Do not patch, fork or vendor upstream sources. Hermes behaviour
    is configured inside Hermes, not by app options.
-3. **Two options, first start only.** The app's options seed Hermes' settings
-   once. They must never be re-applied on later starts. Do not add new options
-   without a strong reason, because every option is a permanent obligation.
+3. **App options.** The provider key and Home Assistant token seed Hermes once.
+   Never reapply them on later starts. The sidebar also requires a single Home
+   Assistant URL and a Hermes owner password at each start. Keep the upstream
+   gateway policy separate from the user's saved Hermes settings.
 4. **Fail closed.** If the access rules or the seeding cannot be determined
    safely, the service must refuse to start. Never fall back to "allow all".
 5. **Users, not developers, read the docs.** `hermes_agent/DOCS.md` and
