@@ -3,7 +3,7 @@
 # Mirror the stable upstream pin in the Dockerfile. Only urgent app-only
 # hotfixes add a fourth component (see CONTRIBUTING.md).
 name: Hermes Agent
-version: "1.0.2.1"
+version: "1.0.2.2"
 slug: hermes_agent
 description: Self-hosted AI agent with a dashboard, long-term memory, skills and a built-in browser
 url: https://github.com/thomaskonrad/hermes-agent-ha/tree/main/hermes_agent
@@ -14,6 +14,9 @@ image: ghcr.io/thomaskonrad/hermes-agent-ha
 stage: experimental
 init: false                      # s6-overlay runs as PID 1 (required)
 timeout: 60                      # the gateway wants more than the 10 s default to stop
+# Require Core's admin-aware ingress session API. Supervisor supplies
+# the administrator group for both the panel and WebSocket upgrades.
+homeassistant: "2026.11.0"
 ingress: true
 panel_title: Hermes Agent
 panel_icon: mdi:robot-happy-outline
@@ -29,13 +32,9 @@ environment:
   HERMES_DASHBOARD: "0"
 
 options:
-  ha_url: ""
-  owner_password: ""
   openrouter_api_key: ""
   ha_token: ""
 schema:
-  ha_url: "str?"
-  owner_password: "password?"
   openrouter_api_key: "password?"
   ha_token: "password?"
 

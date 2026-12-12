@@ -49,6 +49,8 @@ def test_no_published_ports_or_webui():
     assert "ports" not in cfg
     assert "webui" not in cfg
     assert cfg["ingress"] is True
+    assert cfg.get("panel_admin", True) is True
+    assert cfg["homeassistant"] == "2026.11.0"
 
 
 def test_data_is_mounted_at_upstream_path_only():
@@ -60,11 +62,10 @@ def test_backup_is_cold():
     assert _config()["backup"] == "cold"
 
 
-def test_options_for_bootstrap_and_webapp_access():
+def test_only_first_start_options():
     cfg = _config()
-    assert set(cfg["options"]) == {"openrouter_api_key", "ha_token", "ha_url", "owner_password"}
-    assert cfg["schema"] == {"openrouter_api_key": "password?", "ha_token": "password?",
-                             "ha_url": "str?", "owner_password": "password?"}
+    assert set(cfg["options"]) == {"openrouter_api_key", "ha_token"}
+    assert cfg["schema"] == {"openrouter_api_key": "password?", "ha_token": "password?"}
 
 
 def test_arch_is_64_bit_only():

@@ -1,4 +1,15 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.0.2.2
+
+- Open Hermes Desktop from any of your Home Assistant addresses without a
+  separate Hermes password or URL setting. Update Home Assistant Core and
+  Supervisor to 2026.11 or later first.
+- **All Home Assistant administrators now share full access to Hermes**,
+  including chats, tools and saved credentials. Existing app sessions can
+  remain valid after sign-out or a change in permissions.
+- Update the existing app to keep your data. The old URL and password
+  settings are ignored. The bundled Hermes version is still 1.0.2.
+
 ## 1.0.2.1
 
 - The sidebar opens Hermes Desktop. After updating, set **Home Assistant URL**

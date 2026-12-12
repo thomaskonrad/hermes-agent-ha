@@ -1,4 +1,4 @@
-"""Exercise the candidate config with stock nginx and an isolated loopback upstream."""
+"""Exercise the ingress config with stock nginx and an isolated loopback upstream."""
 
 from contextlib import contextmanager
 from http.client import HTTPConnection
@@ -22,9 +22,11 @@ ORIGIN = 'https://' + HOST
 CSP = 'Content-Security-Policy'
 DENY = "frame-ancestors 'none'"
 SELF = "frame-ancestors 'self'"
+TOKEN = 'FAKE-TEST-deployment'
 
 
 class GatewayServer(ThreadingHTTPServer):
+    identity = (200, b'{"provider":"session-token"}')
     reply: tuple[int, list[tuple[str, str]], bytes] = (200, [], b'fixture')
     requests: list[tuple[str, dict[str, str], bytes]]
 
@@ -32,6 +34,14 @@ class GatewayServer(ThreadingHTTPServer):
 class Gateway(BaseHTTPRequestHandler):
     def do_GET(self):
         server = cast(GatewayServer, self.server)
+        if self.path == '/api/auth/me' and not self.headers.get('X-Forwarded-Prefix'):
+            assert 'Cookie' not in self.headers
+            assert self.headers.get('X-Hermes-Session-Token') == TOKEN
+            status, data = server.identity
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.write(data)
+            return
         server.requests.append((self.path, dict(self.headers.items()),
                                 self.rfile.read(int(self.headers.get('Content-Length', 0)))))
         status, headers, body = server.reply
@@ -48,7 +58,7 @@ class Gateway(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def running_proxy(tmp, gateway, *, configure_origin=True, acl='allow 127.0.0.1;\ndeny all;\n', version=None):
+def running_proxy(tmp, gateway, *, acl='allow 127.0.0.1;\ndeny all;\n', version=None):
     # Only the test's transport endpoints and absolute container paths change.
     # No test mode, environment expansion, DNS or external listeners in the config.
     with socket.socket() as sock:
@@ -59,7 +69,11 @@ def running_proxy(tmp, gateway, *, configure_origin=True, acl='allow 127.0.0.1;\
     runtime = tmp / 'runtime'
     runtime.mkdir(exist_ok=True)
     (runtime / 'supervisor-access.conf').write_text(acl)
-    for src in CONF.glob('*.conf'):
+    (tmp / 'policy').mkdir(exist_ok=True)
+    (tmp / 'policy/token.conf').write_text(f'set $deployment_token "{TOKEN}";\n')
+    for src in CONF.iterdir():
+        if src.suffix not in ('.conf', '.js', '.nginx'):
+            continue
         text = src.read_text()
         # Refuse to test if a changed template could open a non-loopback listener
         # or silently point this fixture at the real gateway.
@@ -68,20 +82,17 @@ def running_proxy(tmp, gateway, *, configure_origin=True, acl='allow 127.0.0.1;\
         assert all(target == 'http://127.0.0.1:9120' for target in
                    re.findall(r'\bproxy_pass\s+([^;]+);', text))
         config = (text.replace('/etc/hermes-webapp', str(tmp))
-                  .replace('include ' + str(tmp / 'owner-gate.nginx') + ';', '')
-                  .replace(str(tmp / 'policy/webapp-origins.map'), str(runtime / 'webapp-origins.map'))
                   .replace('/run/hermes-ingress', str(runtime))
                   .replace('listen 8099 ', f'listen 127.0.0.1:{port} ')
                   .replace('127.0.0.1:9120', f'127.0.0.1:{gateway.server_port}'))
         if version:
             config = config.replace('$nginx_version', version)
         (tmp / src.name).write_text(config)
-    (runtime / 'webapp-origins.map').write_text(
-        f'"{HOST}" "{ORIGIN}";\n' if configure_origin else '')
     cmd = [nginx, '-p', str(tmp), '-c', str(tmp / 'nginx.conf')]
+    cmd += ['-g', 'load_module /usr/lib/nginx/modules/ngx_http_js_module.so; daemon off; master_process off;']
     syntax = subprocess.run([*cmd, '-t'], capture_output=True, text=True)
     assert syntax.returncode == 0, syntax.stderr
-    proc = subprocess.Popen([*cmd, '-g', 'daemon off; master_process off;'], stderr=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, stderr=subprocess.PIPE)
     try:
         for _ in range(100):
             if proc.poll() is not None:
@@ -97,7 +108,8 @@ def running_proxy(tmp, gateway, *, configure_origin=True, acl='allow 127.0.0.1;\
         def request(path='/', *, method='GET', headers=None, source='127.0.0.1', body=None):
             conn = HTTPConnection('127.0.0.1', port, timeout=3, source_address=(source, 0))
             try:
-                hdrs = {'Host': HOST, 'X-Ingress-Path': PREFIX} | (headers or {})
+                hdrs = {'Host': HOST, 'X-Ingress-Path': PREFIX, 'X-Forwarded-Proto': 'https',
+                        'X-Remote-User-Groups': 'system-admin'} | (headers or {})
                 conn.request(method, path, body=body, headers=hdrs)
                 res = conn.getresponse()
                 return res.status, res.headers, res.read()
@@ -140,17 +152,27 @@ def test_transport(tmp_path, gateway):
         assert proxy('/api/auth/me', source='127.0.0.2')[0] == 403
     (path, headers, _), = gateway.requests
     assert path == '/api/auth/me?profile=default'
-    assert headers['Host'] == f'127.0.0.1:{gateway.server_port}'
+    assert headers['Host'] == 'hermes.invalid'
     assert headers['X-Forwarded-Prefix'] == PREFIX
 
 
 @pytest.mark.parametrize('path,method,headers', [
-    ('/', 'GET', {'Host': 'foreign.example.invalid'}),
+    ('/', 'GET', {'X-Remote-User-Groups': ''}),
+    ('/', 'GET', {'X-Remote-User-Groups': 'system-users'}),
+    ('/', 'GET', {'X-Remote-User-Groups': 'system-admin-fake'}),
+    ('/', 'GET', {'X-Forwarded-Proto': ''}),
+    ('/', 'GET', {'X-Forwarded-Proto': 'https,http'}),
+    ('/', 'GET', {'Sec-Fetch-Site': 'same-site'}),
+    ('/api/webapp/socket-ticket', 'POST', {'Origin': ORIGIN, 'Sec-Fetch-Site': 'cross-site'}),
+    ('/api/webapp/socket-ticket', 'POST', {'Origin': ORIGIN, 'X-Forwarded-Proto': 'http'}),
+    ('/api/webapp/socket-ticket', 'POST', {'Origin': 'https://panel.example.invalid'}),
+    ('/api/ws', 'GET', {'Upgrade': 'websocket', 'Origin': ORIGIN, 'X-Remote-User-Groups': ''}),
+    ('/api/ws', 'GET', {'Upgrade': 'websocket', 'Origin': ORIGIN, 'Sec-Fetch-Site': 'same-site'}),
     ('/login', 'GET', {'X-Ingress-Path': ''}),
     ('/login', 'GET', {'X-Ingress-Path': '/api/hassio_ingress/a/../b'}),
     ('/login', 'GET', {'X-Ingress-Path': '//foreign.example.invalid/a'}),
     ('/api/auth/me', 'GET', {'Origin': 'https://foreign.example.invalid'}),
-    ('/auth/password-login', 'POST', {}),
+    ('/api/webapp/socket-ticket', 'POST', {}),
     ('/api/ws', 'GET', {'Upgrade': 'websocket'}),
     ('/api/ws', 'GET', {'Upgrade': 'websocket', 'Origin': 'null'}),
     ('/api/ws', 'GET', {'Upgrade': 'websocket', 'Origin': 'http://' + HOST}),
@@ -165,14 +187,31 @@ def test_rejected_before_upstream(proxy, gateway, path, method, headers):
     assert gateway.requests == []
 
 
-def test_no_declared_origin_means_no_trusted_browser(tmp_path, gateway):
-    gateway.requests.clear()
-    with running_proxy(tmp_path, gateway, configure_origin=False) as proxy:
-        assert proxy('/api/ws', headers={'Upgrade': 'websocket', 'Origin': ORIGIN,
-                                         'X-Forwarded-Host': HOST,
-                                         'X-Forwarded-Proto': 'https',
-                                         'Sec-Fetch-Site': 'same-origin'})[0] == 403
-    assert gateway.requests == []
+def test_multiple_addresses_on_one_running_proxy(proxy, gateway):
+    for scheme, host in [('http', 'homeassistant.local:8123'), ('https', 'cloud.example.invalid'),
+                         ('http', '192.168.1.5:8123'), ('https', '[fd00::1]:8443')]:
+        headers = {'Host': host, 'X-Forwarded-Proto': scheme, 'X-Remote-User-Groups': 'system-users,system-admin'}
+        assert proxy(headers=headers)[0] == 200
+        headers['Origin'] = scheme + '://' + host
+        assert proxy('/api/webapp/socket-ticket', method='POST', headers=headers)[0] == 200
+        assert gateway.requests[-1][1]['Origin'] == headers['Origin']
+        assert proxy('/api/ws', headers=headers | {'Upgrade': 'websocket'})[0] == 200
+        assert 'X-Hermes-Session-Token' not in gateway.requests[-1][1]
+
+
+def test_gateway_must_verify_deployment_token_on_each_request(proxy, gateway, monkeypatch):
+    assert proxy('/data')[0] == 200
+    for identity in [(401, b''), (302, b''), (200, b'{}'), (200, b'bad'), (200, b'{"provider":"loopback"}')]:
+        monkeypatch.setattr(gateway, 'identity', identity)
+        assert proxy('/data')[0] == 403
+        assert proxy('/api/ws', headers={'Upgrade': 'websocket', 'Origin': ORIGIN})[0] == 403
+    assert [r[0] for r in gateway.requests] == ['/data']
+
+
+@pytest.mark.parametrize('path', ['/webapp/launch', '/webapp/window-session', '/api/webapp/window-ticket'])
+def test_private_launch_unavailable(proxy, gateway, path):
+    assert proxy(path)[0] == 403
+    assert not gateway.requests
 
 
 def test_nginx_without_duplicate_header_joining_refuses_proxy(tmp_path, gateway):
@@ -189,13 +228,14 @@ def test_empty_supervisor_include_denies_every_source(tmp_path, gateway):
     assert gateway.requests == []
 
 
-def test_proxy_passes_only_browser_headers(proxy, gateway):
+def test_proxy_isolates_credentials(proxy, gateway):
     fake = 'FAKE-TEST-value'
     data = b'{"fixture":true}'
-    status, _, _ = proxy('/auth/password-login', method='POST', body=data, headers={
+    gateway.reply = (200, [('Set-Cookie', 'secret=FAKE-TEST-value'), ('X-Hermes-Session-Token', TOKEN)], b'fixture')
+    status, response_headers, _ = proxy('/api/webapp/socket-ticket', method='POST', body=data, headers={
         'Origin': ORIGIN, 'Cookie': 'fixture=session', 'Content-Type': 'application/json',
         'Sec-Fetch-Site': 'same-origin', 'X-Forwarded-Prefix': '/foreign',
-        'X-Forwarded-Host': 'foreign.invalid', 'X-Forwarded-Proto': 'http',
+        'X-Forwarded-Host': 'foreign.invalid',
         **dict.fromkeys(['Forwarded', 'X-Forwarded-For', 'X-Remote-User-Id',
                          'X-Hermes-Session-Token', 'Authorization', 'X-Arbitrary-Trust'], fake),
     })
@@ -203,13 +243,17 @@ def test_proxy_passes_only_browser_headers(proxy, gateway):
     (_, headers, body), = gateway.requests
     assert fake not in headers.values()
     assert headers['Origin'] == ORIGIN and headers['Sec-Fetch-Site'] == 'same-origin'
-    assert headers['Cookie'] == 'fixture=session' and headers['Content-Type'] == 'application/json'
-    assert headers['X-Forwarded-Prefix'] == PREFIX and headers['X-Forwarded-Proto'] == 'https'
+    assert 'Cookie' not in headers and 'Set-Cookie' not in response_headers
+    assert 'X-Hermes-Session-Token' not in response_headers
+    assert 'X-Remote-User-Groups' not in headers and 'Authorization' not in headers
+    assert headers['X-Hermes-Session-Token'] == TOKEN
+    assert headers['Content-Type'] == 'application/json'
+    assert headers['X-Forwarded-Prefix'] == PREFIX
     assert headers.get('X-Forwarded-Host') != 'foreign.invalid'
     assert body == data
 
 
-def test_websocket_upgrade_preserves_original_origin_and_protocol(proxy, gateway):
+def test_websocket_upgrade_uses_private_origin_and_browser_ticket(proxy, gateway):
     gateway.reply = (101, [('Connection', 'upgrade'), ('Upgrade', 'websocket')], b'')
     status, _, _ = proxy('/api/ws', headers={
         'Upgrade': 'websocket', 'Connection': 'Upgrade', 'Origin': ORIGIN,
@@ -218,7 +262,8 @@ def test_websocket_upgrade_preserves_original_origin_and_protocol(proxy, gateway
     })
     assert status == 101
     (_, headers, _), = gateway.requests
-    assert headers['Origin'] == ORIGIN
+    assert headers['Origin'] == 'http://' + headers['Host'] == 'http://hermes.invalid'
+    assert 'X-Hermes-Session-Token' not in headers
     assert headers['Upgrade'].lower() == 'websocket' and headers['Connection'].lower() == 'upgrade'
     assert headers['Sec-WebSocket-Protocol'] == 'fixture-protocol'
     assert headers['Sec-WebSocket-Version'] == '13' and headers['Sec-WebSocket-Key'] == 'FAKE-TEST-key'
@@ -262,25 +307,8 @@ def test_ambiguous_root_is_unframeable(proxy, gateway, status, mime, policies, e
         assert headers[key] == value
 
 
-@pytest.mark.parametrize('status,mime,extra,addition', [
-    (200, 'text/html; charset=utf-8', [], SELF),
-    (200, 'text/html', [('X-Frame-Options', 'DENY')], DENY),
-    (200, 'text/html', [(CSP, BASE + '; ' + DENY)], DENY),
-    (404, 'text/html', [], DENY),
-    (200, 'application/json', [], DENY),
-])
-def test_login_adds_frame_protection_without_replacing_upstream(proxy, gateway, status, mime, extra, addition):
-    gateway.reply = (status, [('Content-Type', mime), ('Cache-Control', 'no-store'), *extra], b'login')
-    actual, headers, body = proxy('/login?next=abc')
-    assert status == actual and body == b'login'
-    assert headers.get_all(CSP) == [value for key, value in extra if key == CSP] + [addition]
-    assert headers['Cache-Control'] == 'no-store'
-    if ('X-Frame-Options', 'DENY') in extra:
-        assert headers['X-Frame-Options'] == 'DENY'
-
-
 @pytest.mark.parametrize('path,policy', [
-    ('/webapp/launch', "script-src 'nonce-FAKE-TEST-nonce'; " + DENY),
+    ('/login', DENY),
     ('/assets/webapp-preview.html', 'sandbox; ' + SELF),
     ('/assets/webapp-guest.html', 'sandbox; ' + SELF),
     ('/login/', DENY), ('/api/auth/me', DENY),
@@ -293,7 +321,7 @@ def test_other_routes_are_not_rewritten(proxy, gateway, path, policy):
     assert headers.get_all(CSP) == [policy] and headers['Cache-Control'] == 'no-store'
 
 
-@pytest.mark.parametrize('alias', ['//', '/assets/../', '/%6cogin'])
+@pytest.mark.parametrize('alias', ['//', '/assets/../', '/%2f'])
 def test_normalized_alias_does_not_get_document_exception(proxy, gateway, alias):
     assert proxy(alias)[0] == 400
     assert gateway.requests == []

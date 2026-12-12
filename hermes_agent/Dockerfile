@@ -14,9 +14,9 @@ RUN set -eu; \
         /etc/cont-init.d/40-ingress-access /etc/cont-init.d/50-hermes-app-options /etc/s6-overlay/s6-rc.d/ingress-proxy/run; \
     mkdir -p /run/hermes-ingress; \
     printf 'allow 192.0.2.1;\ndeny all;\n' > /run/hermes-ingress/supervisor-access.conf; \
-    touch /etc/hermes-webapp/policy/webapp-origins.map; \
+    printf 'set $deployment_token "FAKE-TEST-build";\n' > /etc/hermes-webapp/policy/token.conf; \
     nginx -t -g 'load_module /usr/lib/nginx/modules/ngx_http_js_module.so;' -c /etc/hermes-webapp/nginx.conf; \
-    rm /run/hermes-ingress/supervisor-access.conf /etc/hermes-webapp/policy/webapp-origins.map
+    rm /run/hermes-ingress/supervisor-access.conf /etc/hermes-webapp/policy/token.conf
 
 LABEL org.opencontainers.image.title="Home Assistant App: Hermes Agent" \
       org.opencontainers.image.description="Self-hosted AI agent with dashboard, memory, skills and a shared browser" \

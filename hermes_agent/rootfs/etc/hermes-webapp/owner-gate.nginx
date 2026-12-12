@@ -1,7 +1,7 @@
 # Included alongside the Supervisor ACL. No cache: a
 # restarted gateway must prove its current mode on the next HTTP or WS request.
 auth_request /_hermes_owner_gate;
-# The HA panel uses owner login, never a native private-launch/window handoff.
+# The HA panel uses admin ingress, never a native private-launch/window handoff.
 location ^~ /webapp/ { return 403; }
 location = /api/webapp/window-ticket { return 403; }
 location = /_hermes_owner_gate {
