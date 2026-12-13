@@ -274,12 +274,14 @@ BASE = "default-src 'none'; script-src 'sha256-FAKE-TEST-hash'"
 
 @pytest.mark.parametrize('policy', [BASE + '; ' + DENY, DENY + '; ' + BASE,
                                     BASE + '; ' + DENY + "; worker-src 'none'"])
-def test_only_root_frame_ancestors_changes(proxy, gateway, policy):
-    body = b'<html>fixture bootstrap</html>'
+def test_root_offsets_and_frame_policy_leave_bootstrap_intact(proxy, gateway, policy):
+    body = b'<html><head><script>fixture()</script></head><body><div id="root"></div></body></html>'
     gateway.reply = (200, [('Content-Type', 'text/html; charset=utf-8'), (CSP, policy),
                            ('X-Content-Type-Options', 'nosniff')], body)
     status, headers, actual = proxy('/?profile=default')
-    assert status == 200 and actual == body
+    style = b'<style>html[data-portal-safe-area] #root:not([data-browser-viewport]){top:0!important}</style>'
+    assert status == 200
+    assert actual == body.replace(b'</head>', style + b'</head>')
     assert headers.get_all(CSP) == [policy.replace(DENY, SELF)]
     assert headers['X-Content-Type-Options'] == 'nosniff'
 
@@ -314,10 +316,11 @@ def test_ambiguous_root_is_unframeable(proxy, gateway, status, mime, policies, e
     ('/login/', DENY), ('/api/auth/me', DENY),
 ])
 def test_other_routes_are_not_rewritten(proxy, gateway, path, policy):
+    document = b'<html><head></head><body>fixture</body></html>'
     gateway.reply = (200, [('Content-Type', 'text/html'), (CSP, policy),
-                           ('Cache-Control', 'no-store')], b'fixture')
+                           ('Cache-Control', 'no-store')], document)
     status, headers, body = proxy(path)
-    assert status == 200 and body == b'fixture'
+    assert status == 200 and body == document
     assert headers.get_all(CSP) == [policy] and headers['Cache-Control'] == 'no-store'
 
 

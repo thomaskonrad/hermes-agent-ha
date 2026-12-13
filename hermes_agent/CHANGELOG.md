@@ -1,4 +1,10 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.0.3.1
+
+- Fixed a gap above the chat that pushed the Send button off the bottom
+  of the screen on iPhones in portrait mode. Tested with simulated screen
+  insets in Home Assistant. Verification on a physical iPhone is pending.
+
 ## 1.0.3
 
 - Runs Hermes Agent 1.0.3 (was 1.0.2).

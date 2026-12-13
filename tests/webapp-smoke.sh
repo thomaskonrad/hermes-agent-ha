@@ -48,6 +48,11 @@ test "$(status homeassistant.local:8123 http system-admin)" = 200
 test "$(status 192.168.1.5:8123 http system-admin)" = 200
 test "$(status ha.example.invalid https system-users)" = 403
 test "$(status ha.example.invalid https '')" = 403
+# Verify the sidebar style reaches the real gateway entry page.
+curl -q --noproxy '*' -fsS --max-time 5 -H 'Host: ha.example.invalid' \
+    -H 'X-Forwarded-Proto: https' -H 'X-Remote-User-Groups: system-admin' \
+    -H 'X-Ingress-Path: /api/hassio_ingress/disposable-test' "$url/" |
+    grep -Fq 'html[data-portal-safe-area] #root:not([data-browser-viewport])'
 ticket() {
     curl -q --noproxy '*' -s --max-time 5 -o /dev/null -w '%{http_code}' -X POST \
         -H 'Host: homeassistant.local:8123' -H 'X-Forwarded-Proto: http' \

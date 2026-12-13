@@ -48,8 +48,13 @@ cannot verify Home Assistant's session or administrator checks.
    and send follow-ups after both connections recover.
 3. Check that a new non-admin session cannot open the panel. Check sign-out
    and idle expiry separately. Home Assistant controls the ingress session.
-4. On a narrow screen, ask for a long reply and check that all composer controls
-   remain reachable. Record real device testing separately from emulation.
+4. Test a phone in portrait with nonzero safe-area insets. In Chromium, use
+   a 402 × 874 viewport and send `Emulation.setSafeAreaInsetsOverride` with
+   `{"insets":{"top":62,"bottom":34}}` before opening Home Assistant. A phone
+   viewport alone misses the extra gap below the header. Ask for a long reply,
+   tap Send on a follow-up, rotate to landscape and back, and repeat. Check
+   that the entire row of controls stays visible. Record real device testing
+   separately from emulation.
 
 ## Pull requests
 
