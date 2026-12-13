@@ -1,4 +1,8 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.0.3
+
+- Runs Hermes Agent 1.0.3 (was 1.0.2).
+
 ## 1.0.2.2
 
 - Open Hermes Desktop from any of your Home Assistant addresses without a
