@@ -1,4 +1,8 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.0.4
+
+- Runs Hermes Agent 1.0.4 (was 1.0.3).
+
 ## 1.0.3.1
 
 - Fixed a gap above the chat that pushed the Send button off the bottom
