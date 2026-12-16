@@ -78,7 +78,7 @@ def test_image_provisions_before_stock_s6_and_seeds_existing_provider_options():
     assert 'CMD ["gateway", "run"]' in dockerfile
 
 
-def test_bad_restart_never_reaches_dispatcher(tmp_path):
+def test_dispatch_gets_only_the_managed_file_reference_on_valid_boot(tmp_path):
     home, policy = tmp_path / 'home', tmp_path / 'policy'
     home.mkdir()
     policy.mkdir()
@@ -88,12 +88,17 @@ def test_bad_restart_never_reaches_dispatcher(tmp_path):
     entry = (ROOTFS / 'usr/local/bin/hermes-webapp-entrypoint').read_text()
     entry = entry.replace('/usr/local/lib/hermes-ingress/webapp.py', str(script))
     script.write_text(script.read_text().replace('/run/hermes-bootstrap.json', str(tmp_path / 'bootstrap.json')))
-    entry = entry.replace('/opt/hermes/docker/entrypoint-dispatch.sh', '/usr/bin/touch')
+    entry = entry.replace('/etc/hermes-webapp/policy', str(policy))
+    entry = entry.replace('/opt/hermes/docker/entrypoint-dispatch.sh', '/bin/sh')
+    dispatcher = tmp_path / 'dispatch.sh'
+    dispatcher.write_text('touch "$1" && test "$HERMES_DASHBOARD_SESSION_TOKEN" = "$2"\n')
     started = tmp_path / 'dispatcher-ran'
+    env = {'PATH': os.defpath, 'HERMES_DASHBOARD_SESSION_TOKEN': 'FAKE-TEST-stale-launch-value'}
     for options in ({}, None, [], 'invalid'):
         started.unlink(missing_ok=True)
         write_options(home, options)
-        result = subprocess.run(['sh', '-c', entry, 'entrypoint', str(started)], capture_output=True)
+        result = subprocess.run(['sh', '-c', entry, 'entrypoint', dispatcher, started,
+                                 f'file:{policy}/session-token'], env=env, capture_output=True)
         assert (result.returncode == 0) == isinstance(options, dict) == started.exists()
         token = (policy / 'session-token').read_bytes().strip()
         assert token not in result.stdout + result.stderr
