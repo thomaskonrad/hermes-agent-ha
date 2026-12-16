@@ -3,4 +3,7 @@
 # alone does not guarantee s6 will stop, or that a previous policy is gone.
 set -eu
 (umask 027; /usr/bin/python3 -IS /usr/local/lib/hermes-ingress/webapp.py)
+# Hermes protects a launch credential from dotenv overrides. Pin the file
+# reference before plugin discovery so it always matches the ingress proxy.
+export HERMES_DASHBOARD_SESSION_TOKEN=file:/etc/hermes-webapp/policy/session-token
 exec /opt/hermes/docker/entrypoint-dispatch.sh "$@"

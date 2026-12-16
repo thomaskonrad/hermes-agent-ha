@@ -27,7 +27,11 @@ docker rm "$cid" >/dev/null
 cid=''
 
 gateway=$(docker network inspect "$network" --format '{{(index .IPAM.Config 0).Gateway}}')
-cid=$(docker run -d --network "$network" --add-host "supervisor:$gateway" -v "$volume:/opt/data" "$image")
+# A stale launch value takes precedence over dotenv files in Hermes. The
+# gateway must still agree with ingress on the newly provisioned credential.
+cid=$(docker run -d --network "$network" --add-host "supervisor:$gateway" \
+    -e HERMES_DASHBOARD_SESSION_TOKEN=FAKE-TEST-stale-launch-value \
+    -v "$volume:/opt/data" "$image")
 ip=$(docker inspect "$cid" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
 url="http://$ip:8099"
 status() {

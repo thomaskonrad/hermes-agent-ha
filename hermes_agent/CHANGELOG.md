@@ -1,4 +1,9 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.0.4.1
+
+- Fixed a startup conflict that could prevent the Hermes dashboard from
+  opening in the Home Assistant sidebar. Your saved settings stay unchanged.
+
 ## 1.0.4
 
 - Runs Hermes Agent 1.0.4 (was 1.0.3).
