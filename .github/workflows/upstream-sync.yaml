@@ -75,6 +75,7 @@ jobs:
     # GitHub App token minted in the final step, scoped to this repository.
     permissions:
       contents: read
+      checks: read
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       NEW_VERSION: ${{ needs.detect.outputs.version }}
@@ -120,8 +121,10 @@ jobs:
           permission-pull-requests: write
 
       - name: Push a branch and open a pull request
+        timeout-minutes: 35
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          CHECKS_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           branch="upstream/hermes-${NEW_VERSION}"
@@ -139,14 +142,28 @@ jobs:
           pr_url=$(gh pr create --repo "$GITHUB_REPOSITORY" --head "$branch" --base main \
             --title "Hermes Agent ${NEW_VERSION} (app ${app_version})" \
             --body "Automated: upstream stable release Hermes Agent ${NEW_VERSION}. The new app version is ${app_version} (see the versioning rules in AGENTS.md). The candidate was tested in this run. Merging it publishes the new app image automatically once the required checks pass on the merge commit.")
-          # Merge it once the required checks pass. Merging the version bump on
-          # main is what triggers the Builder to publish. GitHub refuses auto-merge
-          # ("clean status") when nothing is pending, so then wait for every check
-          # to finish and merge only if all of them pass.
-          if ! gh pr merge "$pr_url" --auto --squash; then
-            gh pr checks "$pr_url" --watch --fail-fast
-            gh pr merge "$pr_url" --squash
-          fi
+          # A new PR can be CLEAN before any checks register; matrix jobs also
+          # appear in stages. Require positive evidence for the pushed commit.
+          head=$(git rev-parse HEAD)
+          for _ in {1..90}; do
+            state=$(GH_TOKEN="$CHECKS_TOKEN" gh api "repos/${GITHUB_REPOSITORY}/commits/${head}/check-runs?per_page=100" | jq -er '
+              def key: .app.slug + "/" + .name;
+              (["Host unit tests", "Image amd64", "Image aarch64", "Lint app hermes_agent",
+                "Build hermes_agent / Build amd64 image", "Build hermes_agent / Build aarch64 image"]
+                | map("github-actions/" + .) + ["github-advanced-security/CodeQL"]) as $required
+              | if .total_count != (.check_runs | length) then error("incomplete checks response") else . end
+              | .check_runs
+              | if any(.[]; .status == "completed" and .conclusion != "success" and
+                    (.conclusion != "skipped" or (key as $k | $required | index($k)) != null)) then "failed"
+                elif all(.[]; .status == "completed") and ($required - map(key) == []) then "passed"
+                else "pending" end')
+            case "$state" in
+              failed) echo "::error::Checks failed on $head; leaving the PR open"; exit 1 ;;
+              passed) gh pr merge "$pr_url" --squash --match-head-commit "$head"; exit 0 ;;
+            esac
+            sleep 20
+          done
+          echo "::error::Timed out waiting for checks on $head; leaving the PR open"; exit 1
 
   # Failure alert. Any failed job above opens one issue (or comments on the open
   # one), so a failed sync is never silent. Closing the issue re-arms the alert.
