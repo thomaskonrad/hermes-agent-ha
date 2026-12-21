@@ -153,10 +153,13 @@ jobs:
                 | map("github-actions/" + .) + ["github-advanced-security/CodeQL"]) as $required
               | if .total_count != (.check_runs | length) then error("incomplete checks response") else . end
               | .check_runs
-              | if any(.[]; .status == "completed" and .conclusion != "success" and
-                    (.conclusion != "skipped" or (key as $k | $required | index($k)) != null)) then "failed"
-                elif all(.[]; .status == "completed") and ($required - map(key) == []) then "passed"
-                else "pending" end')
+              | map(select(.status == "completed" and .conclusion != "success" and
+                    (.conclusion != "skipped" or (key as $k | $required | index($k)) != null))
+                    | "\(key): \(.conclusion)") as $blocking
+              # A completed check can still be updated while other jobs are running.
+              | if any(.[]; .status != "completed") or ($required - map(key) != []) then "pending"
+                elif ($blocking | length) > 0 then $blocking | debug | "failed"
+                else "passed" end')
             case "$state" in
               failed) echo "::error::Checks failed on $head; leaving the PR open"; exit 1 ;;
               passed) gh pr merge "$pr_url" --squash --match-head-commit "$head"; exit 0 ;;
