@@ -54,10 +54,19 @@ def test_waits_for_late_checks_before_pinned_squash(tmp_path):
     assert merges == [f'3: pr merge {PR} --squash --match-head-commit {SHA}']
 
 
+def test_waits_for_updated_conclusion_while_images_are_building(tmp_path):
+    building = dict(GREEN[1], status='in_progress', conclusion=None)
+    early = [GREEN[0], building, *GREEN[2:-1], dict(GREEN[-1], conclusion='neutral')]
+    result, merges = propose(tmp_path, [early, GREEN])
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert merges == [f'1: pr merge {PR} --squash --match-head-commit {SHA}']
+
+
 @pytest.mark.parametrize('conclusion', ['failure', 'cancelled', 'skipped', 'neutral'])
 def test_unsuccessful_required_check_never_merges(tmp_path, conclusion):
     result, merges = propose(tmp_path, [[*GREEN[:-1], dict(GREEN[-1], conclusion=conclusion)]])
     assert result.returncode != 0 and 'Checks failed' in result.stdout
+    assert f'github-advanced-security/CodeQL: {conclusion}' in result.stderr
     assert not merges
 
 
