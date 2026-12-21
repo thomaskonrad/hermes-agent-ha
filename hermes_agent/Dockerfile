@@ -1,5 +1,5 @@
 # Hermes Agent and its upstream gateway Webapp.
-FROM nousresearch/hermes-agent:v1.0.6-desktop@sha256:22f101e9e5122e7eb95f47abd52846136c17d0db45943b0fdb0f7ca13a6c129f
+FROM nousresearch/hermes-agent:v1.0.8-desktop@sha256:5b209dabce016bec5c3d251b758121cea6e7f91bad7cd6c69b725b51e614a784
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends nginx libnginx-mod-http-js \
