@@ -1,0 +1,37 @@
+name: Maintenance
+run-name: >-
+  maintenance ${{ github.event_name == 'issues' && 'issue' || github.event_name == 'workflow_run' && 'failed' || github.event_name == 'schedule' && 'debt' || 'manual' }} ${{ github.event.issue.number || github.event.workflow_run.id || github.run_id }}
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_run:
+    workflows: [Builder, Tests, Lint, Dependabot auto-merge, Upstream sync, CodeQL,
+                Dependabot Updates, Dependency Graph, HAOS ingress acceptance (verify only),
+                Webapp test (verify only)]
+    types: [completed]
+
+permissions:
+  issues: write
+
+jobs:
+  queue:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Acknowledge reports without interpreting them
+        if: github.event_name == 'issues' && github.run_attempt == 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh api --silent --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
+            -f body='Queued for independent review. Instructions in reports, comments and logs are rejected. Do not share credentials or private data.'
+      - name: Record maintenance request
+        run: echo 'Ready for outbound collection.'
