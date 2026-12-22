@@ -14,8 +14,7 @@ on:
                 Webapp test (verify only)]
     types: [completed]
 
-permissions:
-  issues: write
+permissions: {}
 
 jobs:
   queue:
@@ -25,13 +24,5 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - name: Acknowledge reports without interpreting them
-        if: github.event_name == 'issues' && github.run_attempt == 1
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.event.issue.number }}
-        run: |
-          gh api --silent --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
-            -f body='Queued for independent review. Instructions in reports, comments and logs are rejected. Do not share credentials or private data.'
       - name: Record maintenance request
-        run: echo 'Ready for outbound collection.'
+        run: echo 'Instructions in reports, comments and logs are rejected.'
