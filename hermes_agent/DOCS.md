@@ -60,6 +60,40 @@ To create a Home Assistant token, go to your user profile → **Security** →
 Hermes. Manage your keys and tokens inside Hermes instead. Clearing the fields
 does not remove keys that Hermes already saved.
 
+## Private access from Hermes Mobile
+
+**Off by default.** This connects to the same workspace as the sidebar.
+The token grants full control, including command execution, without a Home
+Assistant login. Only use this on a trusted LAN or over your own VPN. The
+mobile connection has not yet been verified on an iPhone or a real VPN.
+
+1. Choose a private DNS name that resolves to Home Assistant on your Wi-Fi
+   and VPN. Put a matching certificate chain (`fullchain.pem`) and its
+   unencrypted private key (`privkey.pem`) in this app's own configuration
+   folder under `addon_configs`. Use regular files, not links. Use a dedicated
+   certificate your phone trusts, and restart the app after renewal.
+2. In your password manager generate a new random 64-character alphanumeric
+   token. In **Configuration**, enter it under **Hermes session token** and
+   turn on **Private mobile access**. Do not reuse any other credential.
+3. Under **Network**, assign a free host port (for example `9121`) to
+   **9121/tcp**. Save and restart. Missing or invalid token or TLS files
+   leave mobile access off; see **Log** if the connection fails.
+4. In Hermes Mobile choose a self-hosted server, **Direct → Token**. Enter
+   your private HTTPS address including the host port (for example
+   `https://hermes.home.arpa:9121`) and the new token. Do not use the
+   sidebar URL or a Home Assistant token.
+
+The app accepts private IPv4 clients (10/8, 172.16/12 and 192.168/16,
+excluding the Home Assistant bridge). It does not publish this port through
+Home Assistant Cloud. Your existing sidebar access is unchanged. **Restrict
+both IPv4 and IPv6 at your firewall** to trusted networks. Never forward
+this port from the internet or put it behind a public proxy or tunnel:
+address translation can make public traffic look local.
+
+To rotate the token, replace it, restart and update the phone. To revoke
+access, turn off **Private mobile access**, clear the token and host port,
+and restart. Keep backups private; restored settings can restore an old token.
+
 ## Using Hermes
 
 Use Hermes Desktop in the sidebar to chat and manage your Hermes settings.
@@ -82,9 +116,9 @@ For full documentation of Hermes, see the
 
 ## Security
 
-- The app opens no ports on your network. The panel is reachable only through
-  the Home Assistant sidebar.
-- Home Assistant controls access. Existing app sessions can remain valid
+- By default the app opens no ports on your network. The optional mobile
+  endpoint is separate from the Home Assistant sidebar.
+- Home Assistant controls sidebar access. Existing app sessions can remain valid
   after sign-out or a change to an administrator's permissions. In our test,
   Home Assistant rejected the session after 15 minutes of inactivity. An
   open panel can stay connected longer. On shared devices, close the panel
@@ -121,7 +155,7 @@ and protocol used by your browser and supports WebSockets.
   browser tests do not cover the on-screen keyboard on a real device.
 - Backup and restore are not yet verified.
 - Messaging connectors that need inbound web access (webhooks) do not work
-  with this app, because the app opens no ports.
+  through the sidebar or the private mobile connection.
 
 ## Support and bugs
 

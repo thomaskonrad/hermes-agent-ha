@@ -1,4 +1,9 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## Unreleased
+
+- Add optional private HTTPS access for Hermes Mobile over LAN or VPN.
+  Off by default. See Documentation for certificate, token and network setup.
+
 ## 1.1.1
 
 - Runs Hermes Agent 1.1.1 (was 1.1.0).

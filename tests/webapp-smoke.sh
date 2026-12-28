@@ -5,7 +5,9 @@ image=${1:?image required}
 volume=$(docker volume create)
 network=$(docker network create --internal "hermes-smoke-$$")
 cid=''
+tls=$(mktemp -d)
 cleanup() {
+    rm -rf "$tls"
     if [ -n "$cid" ]; then docker rm -f "$cid" >/dev/null; fi
     docker volume rm "$volume" >/dev/null
     docker network rm "$network" >/dev/null
@@ -74,3 +76,30 @@ docker exec "$cid" sh -ec '
     curl -q -fsS http://127.0.0.1:9120/api/health | grep -Eq "\"auth_required\":[[:space:]]*true"
     ! curl -q -fsS http://127.0.0.1:9119/api/status
 '
+# No mobile listener on a default boot, even inside the bridge.
+if curl -q --noproxy '*' -ks --max-time 5 "https://$ip:9121/api/status" >/dev/null; then exit 1; fi
+
+docker rm -f "$cid" >/dev/null
+cid=''
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=mobile.test \
+    -addext subjectAltName=DNS:mobile.test -keyout "$tls/privkey.pem" -out "$tls/fullchain.pem" 2>/dev/null
+printf '%s\n' '{"mobile_enabled":true,"mobile_token":"FAKE-TEST-0123456789abcdef0123456789abcdef0123456789abcdef"}' > "$tls/options.json"
+docker run --rm -i -v "$volume:/opt/data" --entrypoint sh "$image" \
+    -ec 'umask 077; rm -f /opt/data/options.json; cat > /opt/data/options.json' < "$tls/options.json"
+cid=$(docker run -d --network "$network" --add-host "supervisor:$gateway" \
+    -v "$tls:/config:ro" -v "$volume:/opt/data" "$image")
+ip=$(docker inspect "$cid" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+url="http://$ip:8099"
+for _ in $(seq 1 90); do
+    if [ "$(status ha.example.invalid https system-admin || true)" = 200 ]; then break; fi
+    sleep 2
+done
+test "$(status ha.example.invalid https system-admin)" = 200
+test "$(status ha.example.invalid https system-users)" = 403
+docker run --rm -i --network "$network" --add-host "mobile.test:$ip" \
+    -v "$tls/fullchain.pem:/fullchain.pem:ro" -v "$PWD/tests/mobile_client.py:/probe.py:ro" \
+    --entrypoint /opt/hermes/.venv/bin/python "$image" /probe.py < "$tls/options.json"
+if docker logs "$cid" 2>&1 | grep -F 'FAKE-TEST-0123456789' >/dev/null; then
+    echo 'Mobile credential in container logs' >&2
+    exit 1
+fi

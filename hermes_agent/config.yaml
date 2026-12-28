@@ -25,6 +25,11 @@ map:
   - type: data
     path: /opt/data              # upstream's own data path
     read_only: false
+  - type: app_config            # only this app's TLS files, not HA's shared keys
+    read_only: true
+
+ports:
+  9121/tcp: null
 
 backup: cold
 
@@ -34,9 +39,13 @@ environment:
 options:
   openrouter_api_key: ""
   ha_token: ""
+  mobile_enabled: false
+  mobile_token: ""
 schema:
   openrouter_api_key: "password?"
   ha_token: "password?"
+  mobile_enabled: bool
+  mobile_token: "password?"
 
 # Hardening: every value is the safest one.
 privileged: []

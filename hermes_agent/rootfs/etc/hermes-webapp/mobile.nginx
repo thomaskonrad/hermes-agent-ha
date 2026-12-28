@@ -1,0 +1,59 @@
+# Separate TLS virtual server, never a location under Supervisor ingress.
+server {
+    listen 9121 ssl;
+    ssl_certificate /etc/hermes-webapp/policy/fullchain.pem;
+    ssl_certificate_key /etc/hermes-webapp/policy/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    # nginx error messages can include a WebSocket URL with a credential.
+    error_log /dev/null;
+
+    # Match the TCP peer, not forwarding headers. Exclude the HA bridge
+    # (including Supervisor and connections masquerading as its gateway).
+    deny 172.30.32.0/23;
+    allow 10.0.0.0/8;
+    allow 172.16.0.0/12;
+    allow 192.168.0.0/16;
+    deny all;
+    if ($webapp_connection = invalid) { return 403; }
+    if ($webapp_site_ok = 0) { return 403; }
+    set $mobile_origin https://$http_host;
+    if ($http_origin = '') { set $mobile_origin ''; }
+    if ($http_origin != $mobile_origin) { return 403; }
+
+    include /etc/hermes-webapp/policy/token.conf;
+    location = /_mobile_gate {
+        internal;
+        js_import owner_gate from /etc/hermes-webapp/owner-gate.js;
+        js_fetch_timeout 3s;
+        js_fetch_max_response_buffer_size 8k;
+        js_content owner_gate.mobile;
+    }
+    location = /api/webapp/window-ticket { return 403; }
+    location / { return 403; }
+    location /api/ {
+        set $mobile_method $request_method;
+        auth_request /_mobile_gate;
+        # Only the client's own credentials reach the requested endpoint.
+        proxy_pass_request_headers off;
+        proxy_set_header Host hermes.invalid;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header X-Hermes-Session-Token $http_x_hermes_session_token;
+        proxy_set_header Content-Type $http_content_type;
+        proxy_set_header Accept $http_accept;
+        proxy_set_header Range $http_range;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $webapp_connection;
+        proxy_set_header Sec-WebSocket-Key $http_sec_websocket_key;
+        proxy_set_header Sec-WebSocket-Version $http_sec_websocket_version;
+        proxy_set_header Sec-WebSocket-Protocol $http_sec_websocket_protocol;
+        proxy_hide_header Set-Cookie;
+        proxy_hide_header X-Hermes-Session-Token;
+        proxy_ignore_headers X-Accel-Redirect;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        client_max_body_size 16m;
+        proxy_pass http://127.0.0.1:9120;
+    }
+}

@@ -10,3 +10,15 @@ configuration:
       Optional. A long-lived access token (Profile → Security → Long-lived
       access tokens). Used only on the first start to connect Hermes to this
       Home Assistant. A dedicated non-admin user is recommended.
+  mobile_enabled:
+    name: Private mobile access
+    description: >-
+      Enable Hermes Mobile on your LAN or VPN after restart. Requires a
+      dedicated token, a trusted certificate and a port under Network. See Documentation.
+  mobile_token:
+    name: Hermes session token
+    description: >-
+      Generate a unique random token (43–128 letters, digits, - or _).
+      Grants full control of Hermes. Never enter your Home Assistant token here.
+network:
+  9121/tcp: Private HTTPS for Hermes Mobile. Leave blank to disable host access.

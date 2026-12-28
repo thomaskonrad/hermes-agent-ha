@@ -46,26 +46,30 @@ def test_no_privilege_is_requested():
 
 def test_no_published_ports_or_webui():
     cfg = _config()
-    assert "ports" not in cfg
+    assert cfg["ports"] == {"9121/tcp": None}
     assert "webui" not in cfg
     assert cfg["ingress"] is True
     assert cfg.get("panel_admin", True) is True
     assert cfg["homeassistant"] == "2026.11.0"
 
 
-def test_data_is_mounted_at_upstream_path_only():
-    cfg = _config()
-    assert cfg["map"] == [{"type": "data", "path": "/opt/data", "read_only": False}]
+def test_mount_only_data_and_own_read_only_tls_directory():
+    assert _config()["map"] == [
+        {"type": "data", "path": "/opt/data", "read_only": False},
+        {"type": "app_config", "read_only": True},
+    ]
 
 
 def test_backup_is_cold():
     assert _config()["backup"] == "cold"
 
 
-def test_only_first_start_options():
+def test_private_gateway_requires_explicit_opt_in():
     cfg = _config()
-    assert set(cfg["options"]) == {"openrouter_api_key", "ha_token"}
-    assert cfg["schema"] == {"openrouter_api_key": "password?", "ha_token": "password?"}
+    assert cfg["options"] == {"openrouter_api_key": "", "ha_token": "",
+                              "mobile_enabled": False, "mobile_token": ""}
+    assert cfg["schema"] == {"openrouter_api_key": "password?", "ha_token": "password?",
+                             "mobile_enabled": "bool", "mobile_token": "password?"}
 
 
 def test_arch_is_64_bit_only():
