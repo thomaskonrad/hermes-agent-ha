@@ -49,19 +49,13 @@ def test_mobile_credential_is_opt_in_stable_and_revocable(tmp_path, capsys):
     provision = runpy.run_path(str(PROVISION))['provision']
     policy = tmp_path / 'managed'
     policy.mkdir()
-    certs = tmp_path / 'certs'
-    certs.mkdir()
-    key, cert = certs / 'privkey.pem', certs / 'fullchain.pem'
-    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-                    '-subj', '/CN=localhost', '-keyout', key, '-out', cert],
-                   check=True, capture_output=True)
     token = 'FAKE-TEST-' + 'abcdef0123456789' * 3
     other = token + '-rotated'
 
     def boot(enabled, secret, **extra):
         write_options(tmp_path, dict(mobile_enabled=enabled, mobile_token=secret, **extra))
-        assert provision(tmp_path, policy, certs) == {'ha_token': extra.get('ha_token'),
-                                                     'openrouter_api_key': None}
+        assert provision(tmp_path, policy) == {
+            'ha_token': extra.get('ha_token'), 'openrouter_api_key': None}
         err = capsys.readouterr().err
         assert token not in err
         return (policy / 'session-token').read_text().strip()
@@ -69,19 +63,12 @@ def test_mobile_credential_is_opt_in_stable_and_revocable(tmp_path, capsys):
     for secret in (token, token, other):
         assert boot(True, secret) == secret
         assert 'mobile.nginx' in (policy / 'mobile.conf').read_text()
-        assert (policy / 'privkey.pem').stat().st_mode & 0o077 == 0
+        assert (policy / 'session-token').stat().st_mode & 0o007 == 0
     for enabled, secret in [(False, other), ('true', token), (True, None), (True, ''),
                             (True, 'short'), (True, token + '\n'), (True, token + '";')]:
         assert boot(enabled, secret) not in (token, other, secret)
         assert not (policy / 'mobile.conf').exists()
-        assert not (policy / 'privkey.pem').exists()
     assert boot(True, token, ha_token=token) != token
-    assert boot(True, token) == token
-    key.write_text('broken')
-    assert boot(True, token) != token
-    assert not (policy / 'mobile.conf').exists()
-    key.unlink()
-    assert boot(True, token) != token
     assert not (policy / 'mobile.conf').exists()
 
 

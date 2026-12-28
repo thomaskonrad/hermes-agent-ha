@@ -1,14 +1,13 @@
 """Exercise the ingress config with stock nginx and an isolated loopback upstream."""
 
 from contextlib import contextmanager
-from http.client import HTTPConnection, HTTPSConnection
+from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import cast
 import re
 import shutil
 import socket
-import ssl
 import subprocess
 import threading
 import time
@@ -80,14 +79,14 @@ def running_proxy(tmp, gateway, *, acl='allow 127.0.0.1;\ndeny all;\n', version=
         text = src.read_text()
         # Refuse to test if a changed template could open a non-loopback listener
         # or silently point this fixture at the real gateway.
-        assert all(line in ('listen 8099 default_server;', 'listen 9121 ssl;') for line in
+        assert all(line in ('listen 8099 default_server;', 'listen 9121;') for line in
                    re.findall(r'^\s*(listen\s+[^;]+;)', text, re.M))
         assert all(target == 'http://127.0.0.1:9120' for target in
                    re.findall(r'\bproxy_pass\s+([^;]+);', text))
         config = (text.replace('/etc/hermes-webapp', str(tmp))
                   .replace('/run/hermes-ingress', str(runtime))
                   .replace('listen 8099 ', f'listen 127.0.0.1:{port} ')
-                  .replace('listen 9121 ', f'listen 127.0.0.1:{mobile_port} ')
+                  .replace('listen 9121;', f'listen 127.0.0.1:{mobile_port};')
                   .replace('allow 10.0.0.0/8;', 'allow 127.0.0.1;')
                   .replace('127.0.0.1:9120', f'127.0.0.1:{gateway.server_port}'))
         if version:
@@ -151,20 +150,13 @@ def proxy(tmp_path, gateway):
         yield request
 
 
-def test_mobile_tls_is_separate_from_admin_ingress(tmp_path, gateway, monkeypatch):
-    policy = tmp_path / 'policy'
-    policy.mkdir()
-    cert = policy / 'fullchain.pem'
-    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-                    '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1',
-                    '-keyout', policy / 'privkey.pem', '-out', cert], check=True, capture_output=True)
-    ctx = ssl.create_default_context(cafile=str(cert))
+def test_mobile_http_is_separate_from_admin_ingress(tmp_path, gateway, monkeypatch):
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
 
     def get(path, headers=None, source='127.0.0.1'):
-        conn = HTTPSConnection('127.0.0.1', port, context=ctx, timeout=3, source_address=(source, 0))
+        conn = HTTPConnection('127.0.0.1', port, timeout=3, source_address=(source, 0))
         try:
             conn.request('GET', path, headers=headers or {})
             return conn.getresponse().status
@@ -187,7 +179,10 @@ def test_mobile_tls_is_separate_from_admin_ingress(tmp_path, gateway, monkeypatc
         assert headers['Authorization'] == auth['Authorization']
         assert not (set(forged) | {'X-Hermes-Session-Token', 'X-Forwarded-Prefix'}) & headers.keys()
         assert get('/api/sessions', {'X-Hermes-Session-Token': TOKEN}) == 200
-        assert get('/api/sessions', auth | {'Origin': 'https://other.invalid'}) == 403
+        origin = f'http://127.0.0.1:{port}'
+        assert get('/api/sessions', auth | {'Origin': origin}) == 200
+        assert get('/api/sessions', auth | {'Origin': 'http://other.invalid'}) == 403
+        assert get('/api/sessions', auth | {'Origin': f'https://127.0.0.1:{port}'}) == 403
         assert get('/api/webapp/window-ticket', auth) == 403
         assert get('/', auth) == 403
         assert sidebar('/api/sessions', headers={'X-Remote-User-Groups': 'system-users'} | auth)[0] == 403

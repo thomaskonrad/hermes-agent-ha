@@ -1,9 +1,6 @@
-# Separate TLS virtual server, never a location under Supervisor ingress.
+# Plain HTTP for trusted private networks only. Never route via Supervisor ingress.
 server {
-    listen 9121 ssl;
-    ssl_certificate /etc/hermes-webapp/policy/fullchain.pem;
-    ssl_certificate_key /etc/hermes-webapp/policy/privkey.pem;
-    ssl_protocols TLSv1.2 TLSv1.3;
+    listen 9121;
     # nginx error messages can include a WebSocket URL with a credential.
     error_log /dev/null;
 
@@ -16,7 +13,7 @@ server {
     deny all;
     if ($webapp_connection = invalid) { return 403; }
     if ($webapp_site_ok = 0) { return 403; }
-    set $mobile_origin https://$http_host;
+    set $mobile_origin $scheme://$http_host;
     if ($http_origin = '') { set $mobile_origin ''; }
     if ($http_origin != $mobile_origin) { return 403; }
 

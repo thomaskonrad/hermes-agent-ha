@@ -1,20 +1,18 @@
 """Probe a disposable, token-gated Webapp with the image's native dependencies."""
 import json
-import ssl
 import sys
-from http.client import HTTPSConnection
+from http.client import HTTPConnection
 
 from websockets.exceptions import InvalidStatus
 from websockets.sync.client import connect
 
 
-def probe(host, port, cert, token):
-    tls = ssl.create_default_context(cafile=str(cert))
-    url = f'wss://{host}:{port}/api/ws'
+def probe(host, port, token):
+    url = f'ws://{host}:{port}/api/ws'
     auth = {'Authorization': 'Bearer ' + token}
 
     def request(path, headers=None, method='GET', expected=200):
-        conn = HTTPSConnection(host, port, timeout=15, context=tls)
+        conn = HTTPConnection(host, port, timeout=15)
         try:
             conn.request(method, path, headers=headers or {})
             response = conn.getresponse()
@@ -33,7 +31,7 @@ def probe(host, port, cert, token):
     ticket = request('/api/webapp/socket-ticket?socket=gateway', auth, 'POST')['ticket']
 
     def ping(query):
-        with connect(url + query, ssl=tls, open_timeout=10, close_timeout=2) as ws:
+        with connect(url + query, proxy=None, open_timeout=10, close_timeout=2) as ws:
             ws.send(json.dumps({'jsonrpc': '2.0', 'id': 42, 'method': 'gateway.ping'}))
             for _ in range(20):
                 reply = json.loads(ws.recv(timeout=10))
@@ -51,8 +49,8 @@ def probe(host, port, cert, token):
             assert e.response.status_code in (401, 403)
         else:
             raise AssertionError('Gateway accepted an invalid socket credential')
-    print('Private HTTPS discovery, REST, token and ticket WebSockets, ping and rejection checks passed')
+    print('Private HTTP discovery, REST, token and ticket WebSockets, ping and rejection checks passed')
 
 
 if __name__ == '__main__':
-    probe('mobile.test', 9121, '/fullchain.pem', json.load(sys.stdin)['mobile_token'])
+    probe('mobile.test', 9121, json.load(sys.stdin)['mobile_token'])

@@ -62,26 +62,31 @@ does not remove keys that Hermes already saved.
 
 ## Private access from Hermes Mobile
 
-**Off by default.** This connects to the same workspace as the sidebar.
-The token grants full control, including command execution, without a Home
-Assistant login. Only use this on a trusted LAN or over your own VPN. The
-mobile connection has not yet been verified on an iPhone or a real VPN.
+**Off by default.** This experimental endpoint uses **plain HTTP** and
+WebSockets. Anyone who can monitor the connection can read your chats and
+steal the token, which gives full control of Hermes without a Home Assistant
+login. Only use it on a trusted network. A VPN protects traffic only as far
+as its endpoint. The remaining path must also be trusted. The official iOS
+app has not yet been verified with HTTP.
 
-1. Choose a private DNS name that resolves to Home Assistant on your Wi-Fi
-   and VPN. Put a matching certificate chain (`fullchain.pem`) and its
-   unencrypted private key (`privkey.pem`) in this app's own configuration
-   folder under `addon_configs`. Use regular files, not links. Use a dedicated
-   certificate your phone trusts, and restart the app after renewal.
-2. In your password manager generate a new random 64-character alphanumeric
+1. In your password manager generate a new random 64-character alphanumeric
    token. In **Configuration**, enter it under **Hermes session token** and
    turn on **Private mobile access**. Do not reuse any other credential.
-3. Under **Network**, assign a free host port (for example `9121`) to
-   **9121/tcp**. Save and restart. Missing or invalid token or TLS files
-   leave mobile access off; see **Log** if the connection fails.
-4. In Hermes Mobile choose a self-hosted server, **Direct → Token**. Enter
-   your private HTTPS address including the host port (for example
-   `https://hermes.home.arpa:9121`) and the new token. Do not use the
-   sidebar URL or a Home Assistant token.
+2. Under **Network**, assign a free host port (for example `9121`) to
+   **9121/tcp**. Save and restart. Missing or invalid tokens leave mobile
+   access off; see **Log** if the connection fails.
+3. In Hermes Mobile choose a self-hosted server, **Direct → Token**. Enter
+   `http://<private IPv4 address of Home Assistant>:9121` using your chosen
+   port, then enter the new token. Do not use the sidebar URL or a Home
+   Assistant token. If the client requires HTTPS, do not disable its security
+   checks or expose the port publicly.
+
+The [upstream mobile guide](https://hermes-agent.nousresearch.com/docs/user-guide/mobile)
+recommends HTTPS and Nous sign-in. This private HTTP test uses Hermes's own
+session token instead. Hermes normally installs and enables the official
+`hermes-mobile-app-connector` automatically, respecting opt-outs. For push
+notifications, check `hermes plugins list` and follow the guide's pairing
+steps after connecting. The connector does not expose a network port.
 
 The app accepts private IPv4 clients (10/8, 172.16/12 and 192.168/16,
 excluding the Home Assistant bridge). It does not publish this port through

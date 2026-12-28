@@ -13,12 +13,12 @@ configuration:
   mobile_enabled:
     name: Private mobile access
     description: >-
-      Enable Hermes Mobile on your LAN or VPN after restart. Requires a
-      dedicated token, a trusted certificate and a port under Network. See Documentation.
+      Enable plain HTTP after restart. Token and chat are unencrypted.
+      Trusted LAN or VPN only. Set a dedicated token and a port under Network.
   mobile_token:
     name: Hermes session token
     description: >-
       Generate a unique random token (43–128 letters, digits, - or _).
       Grants full control of Hermes. Never enter your Home Assistant token here.
 network:
-  9121/tcp: Private HTTPS for Hermes Mobile. Leave blank to disable host access.
+  9121/tcp: Private HTTP for Hermes Mobile. Leave blank to disable host access.

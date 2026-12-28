@@ -53,11 +53,9 @@ def test_no_published_ports_or_webui():
     assert cfg["homeassistant"] == "2026.11.0"
 
 
-def test_mount_only_data_and_own_read_only_tls_directory():
-    assert _config()["map"] == [
-        {"type": "data", "path": "/opt/data", "read_only": False},
-        {"type": "app_config", "read_only": True},
-    ]
+def test_data_is_mounted_at_upstream_path_only():
+    cfg = _config()
+    assert cfg["map"] == [{"type": "data", "path": "/opt/data", "read_only": False}]
 
 
 def test_backup_is_cold():

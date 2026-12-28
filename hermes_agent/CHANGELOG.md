@@ -1,8 +1,8 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
 ## Unreleased
 
-- Add optional private HTTPS access for Hermes Mobile over LAN or VPN.
-  Off by default. See Documentation for certificate, token and network setup.
+- Add experimental mobile access on trusted private networks. Plain HTTP,
+  off by default. See Documentation for token setup and security limits.
 
 ## 1.1.1
 

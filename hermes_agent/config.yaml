@@ -25,8 +25,6 @@ map:
   - type: data
     path: /opt/data              # upstream's own data path
     read_only: false
-  - type: app_config            # only this app's TLS files, not HA's shared keys
-    read_only: true
 
 ports:
   9121/tcp: null
