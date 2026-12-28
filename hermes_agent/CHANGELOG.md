@@ -1,5 +1,8 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
-## Unreleased
+## 1.1.1-beta.1
+
+- First release of the independent Preview channel, based on Hermes 1.1.1.
+  Install once alongside stable and update this app for future experiments.
 
 - Add experimental mobile access on trusted private networks. Plain HTTP,
   off by default. See Documentation for token setup and security limits.

@@ -1,64 +1,30 @@
-# Hermes Agent
+# Hermes Agent Preview
 
-> **Experimental.** Sidebar access and chat were tested on a local Home
-> Assistant OS virtual machine. Back up Home Assistant before updating.
+This experimental app runs alongside Hermes Agent. It uses its own data and
+starts manually. The first install is empty. Do not copy your regular profile,
+credentials or messaging sessions into Preview. All Home Assistant admins can
+control this test workspace.
 
-Hermes Agent is a self-hosted AI agent. It chats with you, remembers things,
-learns skills, runs scheduled jobs and can use a browser. This app runs it on
-your Home Assistant and adds **Hermes Agent** to your sidebar, where you use
-the Hermes dashboard.
+## Install once
 
-## Before you install
+1. Use a 64-bit Home Assistant installation with apps (aarch64 or amd64),
+   Core and Supervisor 2026.11 or later. Allow free space for a local image
+   build and enough memory for the second instance.
+2. [Add the Preview repository](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fthomaskonrad%2Fhermes-agent-ha%23preview) or go to **Settings → Apps → Install app → ⋮ → Repositories**
+   and add `https://github.com/thomaskonrad/hermes-agent-ha#preview` including the suffix. Keep the stable repository.
+3. Install **Hermes Agent Preview**. Home Assistant builds the app from this
+   branch, so installation can take several minutes. Leave automatic updates
+   off. For a connection test leave the OpenRouter and Home Assistant fields
+   empty. You can set up a separate model provider later to test chat replies.
+4. Configure mobile access below if needed, then start **Preview**. To open
+   the dashboard as a Home Assistant administrator, enable **Show in sidebar**.
 
-You need:
+## Future previews
 
-- A 64-bit Home Assistant installation with apps (aarch64 or amd64).
-  Update Home Assistant Core and Supervisor to 2026.11 or later before
-  installing. Earlier versions lack the administrator checks this app uses.
-- About 1.5 GB of free memory and about 4 GB of free disk space for the app.
-  These are estimates. More memory helps if you use the browser.
-- A model provider. OpenRouter is the easiest choice: create a key at
-  [openrouter.ai](https://openrouter.ai). You can also add a provider later,
-  inside the Hermes dashboard.
-
-## Install
-
-1. Go to **Settings → Apps → Install app**.
-2. Open the ⋮ menu (top right) and choose **Repositories**.
-3. Add `https://github.com/thomaskonrad/hermes-agent-ha` and close the dialog.
-4. Open **Hermes Agent** in the store and select **Install**.
-5. If you want to use the [optional first-start settings](#optional-first-start-settings),
-   enter them now. Turn on **Show in sidebar** and start the app.
-
-## Dashboard access
-
-Sign in to Home Assistant as an administrator and open **Hermes Agent** in
-the sidebar. You can switch between Home Assistant addresses without changing
-settings or restarting Hermes. Use HTTPS when available.
-
-**All Home Assistant administrators have full access to the same Hermes
-workspace.** They can read chats, change settings, run commands and use the
-credentials you give Hermes. Only install this app if you trust every
-administrator with that access.
-
-If you are upgrading, update the existing app. Home Assistant may still
-store the old **Home Assistant URL** and **Hermes password** and log warnings
-about them. Hermes ignores both settings. You do not need to run a migration
-command or create a separate Hermes login.
-
-## Optional first-start settings
-
-| Option | What to enter |
-|---|---|
-| **OpenRouter API key** | Your OpenRouter key. Leave it empty to choose a provider in Hermes instead. |
-| **Home Assistant token** | A long-lived access token from Home Assistant. Lets Hermes control your devices. Use a dedicated user with limited permissions. |
-
-To create a Home Assistant token, go to your user profile → **Security** →
-**Long-lived access tokens**, then create one.
-
-**Important:** after the first start, changing these fields does **not** change
-Hermes. Manage your keys and tokens inside Hermes instead. Clearing the fields
-does not remove keys that Hermes already saved.
+Keep this repository and app installed. Read the Preview changelog and select
+**Update** on **Hermes Agent Preview** when a new beta appears. Refresh the
+app store if necessary. New builds can replace previous experiments. Stop
+Preview between tests to free up resources.
 
 ## Private access from Hermes Mobile
 
@@ -113,11 +79,7 @@ For full documentation of Hermes, see the
   API keys and tokens, so store them somewhere safe.
 - Restoring a backup is intended to bring back the app's data as it was.
 - Backup and restore have **not yet been tested** on a real installation.
-- Read the app changelog before updating. The app version normally matches
-  the Hermes version it runs. Routine Home Assistant fixes arrive with the next
-  stable Hermes release. A fourth number (for example, `0.23.6.1`) means an
-  urgent Home Assistant app fix; Hermes itself is still `0.23.6`. The next
-  stable Hermes release goes back to three numbers.
+- Do not restore a stable backup into Preview or vice versa.
 
 ## Security
 
@@ -154,10 +116,8 @@ and protocol used by your browser and supports WebSockets.
 
 ## Known limitations
 
-- Tests used a local Home Assistant OS virtual machine with Core and Supervisor
-  2026.12.2, a local model simulator, and Chromium and WebKit. Physical hardware,
-  Home Assistant Cloud and the Companion app have not been verified. Phone-sized
-  browser tests do not cover the on-screen keyboard on a real device.
+- This preview has not been verified on physical Home Assistant hardware,
+  over a real VPN or with the official iOS client.
 - Backup and restore are not yet verified.
 - Messaging connectors that need inbound web access (webhooks) do not work
   through the sidebar or the private mobile connection.

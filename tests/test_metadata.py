@@ -101,15 +101,24 @@ def test_dockerfile_base_is_pinned_by_digest():
 
 def test_repository_yaml_present():
     repo = yaml.safe_load((ROOT / "repository.yaml").read_text(encoding="utf-8"))
-    assert repo["name"] == "Hermes Agent"
-    assert repo["url"].startswith("https://github.com/")
+    assert repo["name"] == "Hermes Agent Preview"
+    assert repo["url"].endswith("/tree/preview")
 
 
-def test_app_version_matches_upstream_with_optional_hotfix():
+def test_preview_is_a_separate_manual_source_install():
+    cfg = _config()
+    assert cfg["name"] == cfg["panel_title"] == "Hermes Agent Preview"
+    assert cfg["slug"] == "hermes_agent_preview"
+    assert cfg["boot"] == "manual"
+    assert "image" not in cfg
+    assert cfg["url"].endswith("/tree/preview/hermes_agent")
+
+
+def test_preview_version_matches_upstream_with_beta_revision():
     dockerfile = (APP / "Dockerfile").read_text(encoding="utf-8")
     pin = re.search(r"^FROM nousresearch/hermes-agent:v(\d+\.\d+\.\d+)-desktop@", dockerfile, re.M)
     assert pin is not None
-    assert re.fullmatch(re.escape(pin[1]) + r"(?:\.[1-9][0-9]*)?", _config()["version"])
+    assert re.fullmatch(re.escape(pin[1]) + r"-beta\.[1-9][0-9]*", _config()["version"])
 
 
 def test_changelog_has_an_entry_for_the_app_version():
