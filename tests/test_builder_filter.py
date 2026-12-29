@@ -20,6 +20,13 @@ def _step(job, step_id):
     return next(s for s in JOBS[job]["steps"] if s.get("id") == step_id)
 
 
+def test_release_compares_with_pr_base_or_previous_main_on_push():
+    # On a synchronize event, `before` is the old feature tip, not main.
+    assert _step("init", "version")["env"]["BASE_SHA"] == (
+        "${{ github.event.pull_request.base.sha || github.event.before }}"
+    )
+
+
 def test_publish_requires_a_verified_version_changing_push():
     # PyYAML reads the unquoted Actions key 'on' as True.
     assert set(WORKFLOW[True]) == {"pull_request", "push"}
