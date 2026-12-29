@@ -62,27 +62,33 @@ does not remove keys that Hermes already saved.
 
 ## Private access from Hermes Mobile
 
-**Off by default.** This experimental endpoint uses **plain HTTP** and
-WebSockets. Anyone who can monitor the connection can read your chats and
-steal the token, which gives full control of Hermes without a Home Assistant
-login. Only use it on a trusted network. A VPN protects traffic only as far
-as its endpoint. The remaining path must also be trusted. The official iOS
-app has not yet been verified with HTTP.
+**Off by default.** This connects your phone to the Hermes gateway's Webapp
+API, not the Home Assistant sidebar. **HTTP is unencrypted.** Anyone on the
+path can read your chats or steal the token and take full control of Hermes
+without a Home Assistant login. Use a trusted LAN or VPN only. The network
+between your VPN endpoint and Home Assistant must also be trusted.
 
-1. In your password manager generate a new random 64-character alphanumeric
-   token. In **Configuration**, enter it under **Hermes session token** and
-   turn on **Private mobile access**. Do not reuse any other credential.
-2. Under **Network**, assign a free host port (for example `9121`) to
-   **9121/tcp**. Save and restart. Missing or invalid tokens leave mobile
-   access off; see **Log** if the connection fails.
-3. In Hermes Mobile choose a self-hosted server, **Direct → Token**. Enter
-   `http://<private IPv4 address of Home Assistant>:9121` using your chosen
-   port, then enter the new token. Do not use the sidebar URL or a Home
-   Assistant token. If the client requires HTTPS, do not disable its security
-   checks or expose the port publicly.
+1. In **Configuration**, turn on **Gateway access for Hermes Mobile**.
+2. In your password manager, generate exactly **64 random characters** using
+   only `A–Z`, `a–z` and `0–9`. Enter them under **Gateway access token for
+   Hermes Mobile**, save and restart the app. Never reuse another credential.
+3. In Hermes Mobile choose **Direct → Token**. Use
+   `http://<private IPv4 address of Home Assistant>:9121` and paste the
+   same value into **Session token**. Do not use the sidebar URL.
+
+**Port 9121 is already set.** Home Assistant reserves it even when the
+feature is off. Only change **Network → 9121/tcp** if you need a different
+host port, then use that port on your phone. If you previously cleared the
+mapping, reset it to the default. A missing or invalid token keeps mobile
+access off; check **Log** if the phone cannot connect.
+
+Hermes uses one persistent session token for this gateway, not one per
+phone. When enabled, status and health are available without signing in.
+iPhone sign-in worked in a preview build. This release has not yet been
+verified on a physical iPhone or over a VPN.
 
 The [upstream mobile guide](https://hermes-agent.nousresearch.com/docs/user-guide/mobile)
-recommends HTTPS and Nous sign-in. This private HTTP test uses Hermes's own
+recommends HTTPS and Nous sign-in. This private HTTP connection uses Hermes's own
 session token instead. Hermes normally installs and enables the official
 `hermes-mobile-app-connector` automatically, respecting opt-outs. For push
 notifications, check `hermes plugins list` and follow the guide's pairing
@@ -96,8 +102,9 @@ this port from the internet or put it behind a public proxy or tunnel:
 address translation can make public traffic look local.
 
 To rotate the token, replace it, restart and update the phone. To revoke
-access, turn off **Private mobile access**, clear the token and host port,
-and restart. Keep backups private; restored settings can restore an old token.
+access, turn off **Gateway access for Hermes Mobile** and restart. Clear
+the saved token if you no longer need it. Keep backups private; restoring
+a backup can bring back an old token.
 
 ## Using Hermes
 
@@ -115,14 +122,14 @@ For full documentation of Hermes, see the
 - Backup and restore have **not yet been tested** on a real installation.
 - Read the app changelog before updating. The app version normally matches
   the Hermes version it runs. Routine Home Assistant fixes arrive with the next
-  stable Hermes release. A fourth number (for example, `0.23.6.1`) means an
-  urgent Home Assistant app fix; Hermes itself is still `0.23.6`. The next
+  stable Hermes release. A fourth number (for example, `0.23.6.1`) means a
+  Home Assistant app update; Hermes itself is still `0.23.6`. The next
   stable Hermes release goes back to three numbers.
 
 ## Security
 
-- By default the app opens no ports on your network. The optional mobile
-  endpoint is separate from the Home Assistant sidebar.
+- The mobile port mapping alone does not start a listener. The optional
+  mobile endpoint is separate from the Home Assistant sidebar.
 - Home Assistant controls sidebar access. Existing app sessions can remain valid
   after sign-out or a change to an administrator's permissions. In our test,
   Home Assistant rejected the session after 15 minutes of inactivity. An

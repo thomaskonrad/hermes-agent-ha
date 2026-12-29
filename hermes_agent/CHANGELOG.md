@@ -1,8 +1,11 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
-## Unreleased
+## 1.1.2.1
 
-- Add experimental mobile access on trusted private networks. Plain HTTP,
-  off by default. See Documentation for token setup and security limits.
+- Connect Hermes Mobile to the gateway on a trusted LAN or VPN. Access is
+  off by default. Enable it with a new 64-character alphanumeric token and
+  restart. HTTP does not encrypt tokens or chats.
+- Home Assistant reserves TCP port 9121 even when mobile access is off.
+  If another app uses it, choose a free port under Network before starting.
 
 ## 1.1.2
 

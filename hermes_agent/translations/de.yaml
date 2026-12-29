@@ -1,0 +1,27 @@
+configuration:
+  openrouter_api_key:
+    name: OpenRouter-API-Schlüssel
+    description: >-
+      Optional. Wird nur beim ersten Start verwendet. Lass das Feld leer,
+      wenn du den Modellanbieter im Hermes-Dashboard auswählen möchtest.
+  ha_token:
+    name: Home-Assistant-Token
+    description: >-
+      Optional. Ein langlebiges Zugriffstoken aus deinem Profil unter Sicherheit.
+      Wird nur beim ersten Start für die Verbindung zu Home Assistant verwendet.
+      Verwende möglichst einen eigenen Benutzer ohne Administratorrechte.
+  mobile_enabled:
+    name: Gateway-Zugriff für Hermes Mobile
+    description: >-
+      Einschalten, unten das Token eintragen, speichern und neu starten.
+      Port 9121 ist voreingestellt. Nur bei Bedarf unter Netzwerk ändern.
+      HTTP überträgt Token und Chats unverschlüsselt. Nur im vertrauenswürdigen
+      Heimnetz oder per VPN nutzen.
+  mobile_token:
+    name: Gateway-Zugriffstoken für Hermes Mobile
+    description: >-
+      Genau 64 zufällige Zeichen generieren (A–Z, a–z, 0–9). Am Handy als
+      „Session token“ eintragen. Das Token gewährt volle Kontrolle über Hermes.
+      Kein Home-Assistant-Token und keinen API-Schlüssel wiederverwenden.
+network:
+  9121/tcp: Optionaler Port für Hermes Mobile (Standard 9121). Nur bei Bedarf ändern.

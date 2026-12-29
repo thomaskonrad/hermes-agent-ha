@@ -81,7 +81,7 @@ if curl -q --noproxy '*' -s --max-time 5 "http://$ip:9121/api/status" >/dev/null
 
 docker rm -f "$cid" >/dev/null
 cid=''
-printf '%s\n' '{"mobile_enabled":true,"mobile_token":"FAKE-TEST-0123456789abcdef0123456789abcdef0123456789abcdef"}' > "$options"
+printf '%s\n' '{"mobile_enabled":true,"mobile_token":"FAKETESTaB345678aB345678aB345678aB345678aB345678aB345678aB345678"}' > "$options"
 docker run --rm -i -v "$volume:/opt/data" --entrypoint sh "$image" \
     -ec 'umask 077; rm -f /opt/data/options.json; cat > /opt/data/options.json' < "$options"
 cid=$(docker run -d --network "$network" --add-host "supervisor:$gateway" \
@@ -97,7 +97,7 @@ test "$(status ha.example.invalid https system-users)" = 403
 docker run --rm -i --network "$network" --add-host "mobile.test:$ip" \
     -v "$PWD/tests/mobile_client.py:/probe.py:ro" \
     --entrypoint /opt/hermes/.venv/bin/python "$image" /probe.py < "$options"
-if docker logs "$cid" 2>&1 | grep -F 'FAKE-TEST-0123456789' >/dev/null; then
+if docker logs "$cid" 2>&1 | grep -F 'FAKETESTaB345678' >/dev/null; then
     echo 'Mobile credential in container logs' >&2
     exit 1
 fi

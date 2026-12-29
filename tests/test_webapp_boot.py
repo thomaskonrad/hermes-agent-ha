@@ -49,15 +49,17 @@ def test_mobile_credential_is_opt_in_stable_and_revocable(tmp_path, capsys):
     provision = runpy.run_path(str(PROVISION))['provision']
     policy = tmp_path / 'managed'
     policy.mkdir()
-    token = 'FAKE-TEST-' + 'abcdef0123456789' * 3
-    other = token + '-rotated'
+    token = 'FAKETEST' + 'aB345678' * 7
+    other = 'FAKETEST' + 'cD345678' * 7
 
     def boot(enabled, secret, **extra):
         write_options(tmp_path, dict(mobile_enabled=enabled, mobile_token=secret, **extra))
         assert provision(tmp_path, policy) == {
-            'ha_token': extra.get('ha_token'), 'openrouter_api_key': None}
+            'ha_token': extra.get('ha_token'), 'openrouter_api_key': extra.get('openrouter_api_key')}
         err = capsys.readouterr().err
-        assert token not in err
+        assert 'FAKETEST' not in err
+        if enabled is True and not (policy / 'mobile.conf').exists():
+            assert '64' in err
         return (policy / 'session-token').read_text().strip()
 
     for secret in (token, token, other):
@@ -65,9 +67,13 @@ def test_mobile_credential_is_opt_in_stable_and_revocable(tmp_path, capsys):
         assert 'mobile.nginx' in (policy / 'mobile.conf').read_text()
         assert (policy / 'session-token').stat().st_mode & 0o007 == 0
     for enabled, secret in [(False, other), ('true', token), (True, None), (True, ''),
-                            (True, 'short'), (True, token + '\n'), (True, token + '";')]:
+                            (True, token[:-1]), (True, token + 'a'),
+                            (True, '-' + token[1:]), (True, '_' + token[1:]),
+                            (True, 'é' + token[1:]), (True, token + '\n'), (True, token + '";')]:
         assert boot(enabled, secret) not in (token, other, secret)
         assert not (policy / 'mobile.conf').exists()
+    assert boot(True, token, openrouter_api_key=token) != token
+    assert not (policy / 'mobile.conf').exists()
     assert boot(True, token, ha_token=token) != token
     assert not (policy / 'mobile.conf').exists()
 

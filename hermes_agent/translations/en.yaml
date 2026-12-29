@@ -11,14 +11,16 @@ configuration:
       access tokens). Used only on the first start to connect Hermes to this
       Home Assistant. A dedicated non-admin user is recommended.
   mobile_enabled:
-    name: Private mobile access
+    name: Gateway access for Hermes Mobile
     description: >-
-      Enable plain HTTP after restart. Token and chat are unencrypted.
-      Trusted LAN or VPN only. Set a dedicated token and a port under Network.
+      Turn on, set the token below, save and restart. Port 9121 works by
+      default. Change it under Network only if needed. HTTP sends the token
+      and chats unencrypted. Use only on a trusted LAN or VPN.
   mobile_token:
-    name: Hermes session token
+    name: Gateway access token for Hermes Mobile
     description: >-
-      Generate a unique random token (43–128 letters, digits, - or _).
-      Grants full control of Hermes. Never enter your Home Assistant token here.
+      Generate exactly 64 random characters (A–Z, a–z, 0–9). Enter the same
+      value as “Session token” on your phone. It grants full control of Hermes.
+      Never reuse a Home Assistant token or API key.
 network:
-  9121/tcp: Private HTTP for Hermes Mobile. Leave blank to disable host access.
+  9121/tcp: Optional port override for Hermes Mobile (default 9121).

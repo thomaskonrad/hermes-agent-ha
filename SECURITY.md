@@ -43,8 +43,10 @@ use any credentials you provide. Read these limits before you install:
   check, not cryptographic authentication. A process with privileges on your
   host, or anything able to spoof or intercept network traffic on the shared
   network, can bypass it.
-- **Private mobile access is opt-in.** Only the dedicated HTTP port can
-  be mapped. HTTP and WebSockets are unencrypted. Anyone on the path can
+- **Private mobile access is opt-in.** Home Assistant maps TCP 9121 by default,
+  but no mobile listener starts without explicit opt-in and a dedicated
+  64-character ASCII alphanumeric token. HTTP and WebSockets are
+  unencrypted. Anyone on the path can
   intercept the token or alter traffic, including between a VPN endpoint
   and the host. The private IPv4 peer check is defense in depth, not a firewall.
   Do not publicly forward or proxy the port. Hermes verifies REST credentials

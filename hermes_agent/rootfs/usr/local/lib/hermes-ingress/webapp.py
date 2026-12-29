@@ -38,9 +38,10 @@ def mobile_token(options, policy):
     if options.get('mobile_enabled') is not True:
         return None
     token = options.get('mobile_token')
-    if (not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_-]{43,128}', token)
+    if (not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9]{64}', token)
             or token in (options.get('ha_token'), options.get('openrouter_api_key'))):
-        print('Mobile access disabled: set a dedicated random Hermes token.', file=sys.stderr)
+        print('Mobile access disabled: use a dedicated gateway token of exactly 64 '
+              'random characters (A-Z, a-z, 0-9).', file=sys.stderr)
         return None
     include.write_text('include /etc/hermes-webapp/mobile.nginx;\n')
     return token
