@@ -4,6 +4,10 @@
 - Add experimental mobile access on trusted private networks. Plain HTTP,
   off by default. See Documentation for token setup and security limits.
 
+## 1.1.2
+
+- Runs Hermes Agent 1.1.2 (was 1.1.1).
+
 ## 1.1.1
 
 - Runs Hermes Agent 1.1.1 (was 1.1.0).
