@@ -5,7 +5,9 @@ image=${1:?image required}
 volume=$(docker volume create)
 network=$(docker network create --internal "hermes-smoke-$$")
 cid=''
+options=$(mktemp)
 cleanup() {
+    rm -f "$options"
     if [ -n "$cid" ]; then docker rm -f "$cid" >/dev/null; fi
     docker volume rm "$volume" >/dev/null
     docker network rm "$network" >/dev/null
@@ -74,3 +76,28 @@ docker exec "$cid" sh -ec '
     curl -q -fsS http://127.0.0.1:9120/api/health | grep -Eq "\"auth_required\":[[:space:]]*true"
     ! curl -q -fsS http://127.0.0.1:9119/api/status
 '
+# No mobile listener on a default boot, even inside the bridge.
+if curl -q --noproxy '*' -s --max-time 5 "http://$ip:9121/api/status" >/dev/null; then exit 1; fi
+
+docker rm -f "$cid" >/dev/null
+cid=''
+printf '%s\n' '{"mobile_enabled":true,"mobile_token":"FAKETESTaB345678aB345678aB345678aB345678aB345678aB345678aB345678"}' > "$options"
+docker run --rm -i -v "$volume:/opt/data" --entrypoint sh "$image" \
+    -ec 'umask 077; rm -f /opt/data/options.json; cat > /opt/data/options.json' < "$options"
+cid=$(docker run -d --network "$network" --add-host "supervisor:$gateway" \
+    -v "$volume:/opt/data" "$image")
+ip=$(docker inspect "$cid" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+url="http://$ip:8099"
+for _ in $(seq 1 90); do
+    if [ "$(status ha.example.invalid https system-admin || true)" = 200 ]; then break; fi
+    sleep 2
+done
+test "$(status ha.example.invalid https system-admin)" = 200
+test "$(status ha.example.invalid https system-users)" = 403
+docker run --rm -i --network "$network" --add-host "mobile.test:$ip" \
+    -v "$PWD/tests/mobile_client.py:/probe.py:ro" \
+    --entrypoint /opt/hermes/.venv/bin/python "$image" /probe.py < "$options"
+if docker logs "$cid" 2>&1 | grep -F 'FAKETESTaB345678' >/dev/null; then
+    echo 'Mobile credential in container logs' >&2
+    exit 1
+fi

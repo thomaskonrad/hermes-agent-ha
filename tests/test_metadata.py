@@ -2,7 +2,7 @@
 
 Checks the app manifest against the Supervisor schema rules verified in
 supervisor/apps/validate.py (2026-11-02): data mapping, hardening defaults,
-no published ports, and the experimental stage.
+mobile port mapping, and the experimental stage.
 """
 
 from __future__ import annotations
@@ -44,9 +44,9 @@ def test_no_privilege_is_requested():
     assert cfg.get("apparmor", True) is True
 
 
-def test_no_published_ports_or_webui():
+def test_only_mobile_port_mapped_and_no_webui():
     cfg = _config()
-    assert "ports" not in cfg
+    assert cfg["ports"] == {"9121/tcp": 9121}
     assert "webui" not in cfg
     assert cfg["ingress"] is True
     assert cfg.get("panel_admin", True) is True
@@ -62,10 +62,23 @@ def test_backup_is_cold():
     assert _config()["backup"] == "cold"
 
 
-def test_only_first_start_options():
+def test_private_gateway_requires_explicit_opt_in():
     cfg = _config()
-    assert set(cfg["options"]) == {"openrouter_api_key", "ha_token"}
-    assert cfg["schema"] == {"openrouter_api_key": "password?", "ha_token": "password?"}
+    assert cfg["options"] == {"openrouter_api_key": "", "ha_token": "",
+                              "mobile_enabled": False, "mobile_token": ""}
+    assert cfg["schema"] == {"openrouter_api_key": "password?", "ha_token": "password?",
+                             "mobile_enabled": "bool", "mobile_token": "password?"}
+
+
+def test_mobile_setup_explains_the_port_and_gateway_credential():
+    for language in ("en", "de"):
+        text = yaml.safe_load((APP / "translations" / f"{language}.yaml").read_text(encoding="utf-8"))
+        options = text["configuration"]
+        assert set(options) == set(_config()["options"])
+        assert "9121" in options["mobile_enabled"]["description"]
+        assert "gateway" in options["mobile_token"]["name"].lower()
+        assert "64" in options["mobile_token"]["description"]
+        assert "9121" in text["network"]["9121/tcp"]
 
 
 def test_arch_is_64_bit_only():

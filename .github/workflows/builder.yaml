@@ -32,7 +32,7 @@ jobs:
       - name: Validate app version change
         id: version
         env:
-          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
           old=$(git show "$BASE_SHA:hermes_agent/config.yaml" | yq -er '.version')

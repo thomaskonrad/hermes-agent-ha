@@ -1,4 +1,12 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.1.2.1
+
+- Connect Hermes Mobile to the gateway on a trusted LAN or VPN. Access is
+  off by default. Enable it with a new 64-character alphanumeric token and
+  restart. HTTP does not encrypt tokens or chats.
+- Home Assistant reserves TCP port 9121 even when mobile access is off.
+  If another app uses it, choose a free port under Network before starting.
+
 ## 1.1.2
 
 - Runs Hermes Agent 1.1.2 (was 1.1.1).

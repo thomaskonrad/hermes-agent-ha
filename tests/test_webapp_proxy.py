@@ -36,7 +36,9 @@ class Gateway(BaseHTTPRequestHandler):
         server = cast(GatewayServer, self.server)
         if self.path == '/api/auth/me' and not self.headers.get('X-Forwarded-Prefix'):
             assert 'Cookie' not in self.headers
-            assert self.headers.get('X-Hermes-Session-Token') == TOKEN
+            if self.headers.get('X-Hermes-Session-Token') != TOKEN and self.headers.get('Authorization') != 'Bearer ' + TOKEN:
+                self.send_error(401)
+                return
             status, data = server.identity
             self.send_response(status)
             self.end_headers()
@@ -58,7 +60,7 @@ class Gateway(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def running_proxy(tmp, gateway, *, acl='allow 127.0.0.1;\ndeny all;\n', version=None):
+def running_proxy(tmp, gateway, *, acl='allow 127.0.0.1;\ndeny all;\n', version=None, mobile_port=None):
     # Only the test's transport endpoints and absolute container paths change.
     # No test mode, environment expansion, DNS or external listeners in the config.
     with socket.socket() as sock:
@@ -77,17 +79,21 @@ def running_proxy(tmp, gateway, *, acl='allow 127.0.0.1;\ndeny all;\n', version=
         text = src.read_text()
         # Refuse to test if a changed template could open a non-loopback listener
         # or silently point this fixture at the real gateway.
-        assert all(line == 'listen 8099 default_server;' for line in
+        assert all(line in ('listen 8099 default_server;', 'listen 9121;') for line in
                    re.findall(r'^\s*(listen\s+[^;]+;)', text, re.M))
         assert all(target == 'http://127.0.0.1:9120' for target in
                    re.findall(r'\bproxy_pass\s+([^;]+);', text))
         config = (text.replace('/etc/hermes-webapp', str(tmp))
                   .replace('/run/hermes-ingress', str(runtime))
                   .replace('listen 8099 ', f'listen 127.0.0.1:{port} ')
+                  .replace('listen 9121;', f'listen 127.0.0.1:{mobile_port};')
+                  .replace('allow 10.0.0.0/8;', 'allow 127.0.0.1;')
                   .replace('127.0.0.1:9120', f'127.0.0.1:{gateway.server_port}'))
         if version:
             config = config.replace('$nginx_version', version)
         (tmp / src.name).write_text(config)
+    if mobile_port:
+        (tmp / 'policy/mobile.conf').write_text(f'include {tmp}/mobile.nginx;\n')
     cmd = [nginx, '-p', str(tmp), '-c', str(tmp / 'nginx.conf')]
     cmd += ['-g', 'load_module /usr/lib/nginx/modules/ngx_http_js_module.so; daemon off; master_process off;']
     syntax = subprocess.run([*cmd, '-t'], capture_output=True, text=True)
@@ -142,6 +148,48 @@ def proxy(tmp_path, gateway):
     gateway.requests.clear()
     with running_proxy(tmp_path, gateway) as request:
         yield request
+
+
+def test_mobile_http_is_separate_from_admin_ingress(tmp_path, gateway, monkeypatch):
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+
+    def get(path, headers=None, source='127.0.0.1'):
+        conn = HTTPConnection('127.0.0.1', port, timeout=3, source_address=(source, 0))
+        try:
+            conn.request('GET', path, headers=headers or {})
+            return conn.getresponse().status
+        finally:
+            conn.close()
+
+    gateway.requests.clear()
+    gateway.reply = (200, [], b'fixture')
+    auth = {'Authorization': 'Bearer ' + TOKEN}
+    forged = {'X-Ingress-Path': PREFIX, 'X-Remote-User-Groups': 'system-admin',
+              'Cookie': 'ignored', 'X-Forwarded-For': '10.0.0.1'}
+    with running_proxy(tmp_path, gateway, mobile_port=port) as sidebar:
+        assert get('/api/status') == 200
+        assert 'X-Hermes-Session-Token' not in gateway.requests[-1][1]
+        assert get('/api/status', forged, '127.0.0.2') == 403
+        assert get('/api/sessions', forged) == 401
+        assert get('/api/sessions', {'Authorization': 'Bearer FAKE-TEST-wrong'}) == 401
+        assert get('/api/sessions', auth | forged) == 200
+        _, headers, _ = gateway.requests[-1]
+        assert headers['Authorization'] == auth['Authorization']
+        assert not (set(forged) | {'X-Hermes-Session-Token', 'X-Forwarded-Prefix'}) & headers.keys()
+        assert get('/api/sessions', {'X-Hermes-Session-Token': TOKEN}) == 200
+        origin = f'http://127.0.0.1:{port}'
+        assert get('/api/sessions', auth | {'Origin': origin}) == 200
+        assert get('/api/sessions', auth | {'Origin': 'http://other.invalid'}) == 403
+        assert get('/api/sessions', auth | {'Origin': f'https://127.0.0.1:{port}'}) == 403
+        assert get('/api/webapp/window-ticket', auth) == 403
+        assert get('/', auth) == 403
+        assert sidebar('/api/sessions', headers={'X-Remote-User-Groups': 'system-users'} | auth)[0] == 403
+        assert sidebar('/api/sessions')[0] == 200
+        monkeypatch.setattr(gateway, 'identity', (200, b'{"provider":"loopback"}'))
+        assert get('/api/sessions', auth) in (401, 403)
+        assert get('/api/ws?token=' + TOKEN, {'Upgrade': 'websocket'}) in (401, 403)
 
 
 def test_transport(tmp_path, gateway):

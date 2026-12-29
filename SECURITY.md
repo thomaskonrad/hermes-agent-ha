@@ -37,12 +37,26 @@ access rules, the first-start option seeding, and the packaging.
 This app runs an AI agent that can execute commands inside its container and
 use any credentials you provide. Read these limits before you install:
 
-- **The dashboard has no second login.** It listens only on the container's
-  loopback address. Access is limited by the Supervisor's source address: only
-  Home Assistant's Supervisor may reach the proxy. This is a source-address
+- **The sidebar has no second login.** The gateway listens only on the
+  container's loopback address. Only Home Assistant's Supervisor may reach
+  the administrator ingress listener. This is a source-address
   check, not cryptographic authentication. A process with privileges on your
   host, or anything able to spoof or intercept network traffic on the shared
   network, can bypass it.
+- **Private mobile access is opt-in.** Home Assistant maps TCP 9121 by default,
+  but no mobile listener starts without explicit opt-in and a dedicated
+  64-character ASCII alphanumeric token. HTTP and WebSockets are
+  unencrypted. Anyone on the path can
+  intercept the token or alter traffic, including between a VPN endpoint
+  and the host. The private IPv4 peer check is defense in depth, not a firewall.
+  Do not publicly forward or proxy the port. Hermes verifies REST credentials
+  and WebSocket tokens or tickets; signed-out status and health are public
+  on that network. The mobile token gives full workspace access. Stock Hermes
+  has one deployment token, not per-device keys: when enabled, the configured
+  token replaces the ephemeral one for this gateway, including the sidebar's
+  internal proxy hop. The sidebar client never needs it. Disabling and
+  restarting restores a fresh ephemeral credential. Protect the app options
+  and backups accordingly.
 - **Secrets are stored and backed up.** The first-start options are written to
   Hermes' `.env` file in the app's data folder. Backups contain them. Protect
   your backups.

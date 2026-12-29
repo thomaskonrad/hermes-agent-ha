@@ -6,6 +6,7 @@ The output directory is installed root:hermes, setgid, not group writable.
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import stat
 import sys
@@ -30,6 +31,22 @@ def read_options(home):
         os.close(directory)
 
 
+def mobile_token(options, policy):
+    # Never leave a previous listener enabled after a restart or failed setup.
+    include = policy / 'mobile.conf'
+    include.unlink(missing_ok=True)
+    if options.get('mobile_enabled') is not True:
+        return None
+    token = options.get('mobile_token')
+    if (not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9]{64}', token)
+            or token in (options.get('ha_token'), options.get('openrouter_api_key'))):
+        print('Mobile access disabled: use a dedicated gateway token of exactly 64 '
+              'random characters (A-Z, a-z, 0-9).', file=sys.stderr)
+        return None
+    include.write_text('include /etc/hermes-webapp/mobile.nginx;\n')
+    return token
+
+
 def provision(home, policy):
     options = read_options(home)
     if not isinstance(options, dict):
@@ -42,9 +59,9 @@ def provision(home, policy):
                    'public_url': 'http://hermes.invalid'},
         'dashboard': {'session_token_auth': {'enabled': True}},
     }
-    # Rotate on every start. Only the gateway and the nginx master need
-    # these files. Keep them out of the user's home, options and backups.
-    token = secrets.token_urlsafe(32)
+    # Stock Hermes accepts one deployment token. With mobile access off,
+    # retain the ephemeral, internal-only credential on every boot.
+    token = mobile_token(options, policy) or secrets.token_urlsafe(32)
     for name, text in (
         ('config.yaml', json.dumps(config)),
         ('.env', 'HERMES_CONFIG_BACKEND=file\n'

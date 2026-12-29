@@ -3,7 +3,7 @@
 # Mirror the stable upstream pin in the Dockerfile. Only urgent app-only
 # hotfixes add a fourth component (see CONTRIBUTING.md).
 name: Hermes Agent
-version: "1.1.2"
+version: "1.1.2.1"
 slug: hermes_agent
 description: Self-hosted AI agent with a dashboard, long-term memory, skills and a built-in browser
 url: https://github.com/thomaskonrad/hermes-agent-ha/tree/main/hermes_agent
@@ -26,6 +26,9 @@ map:
     path: /opt/data              # upstream's own data path
     read_only: false
 
+ports:
+  9121/tcp: 9121
+
 backup: cold
 
 environment:
@@ -34,9 +37,13 @@ environment:
 options:
   openrouter_api_key: ""
   ha_token: ""
+  mobile_enabled: false
+  mobile_token: ""
 schema:
   openrouter_api_key: "password?"
   ha_token: "password?"
+  mobile_enabled: bool
+  mobile_token: "password?"
 
 # Hardening: every value is the safest one.
 privileged: []
