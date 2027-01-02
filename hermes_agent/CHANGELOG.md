@@ -1,4 +1,8 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
+## 1.1.3
+
+- Runs Hermes Agent 1.1.3 (was 1.1.2).
+
 ## 1.1.2.1
 
 - Connect Hermes Mobile to the gateway on a trusted LAN or VPN. Access is
